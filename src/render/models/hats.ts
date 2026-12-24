@@ -2,7 +2,7 @@
 import { Group } from 'three';
 import type * as THREE from 'three';
 import type { HatId } from '../../sim/content';
-import { Eyes, bake, box, cap, cone, cyl, lathe, latheS, lump, sph, tor, tube, warp, TAU, type Col } from './kit';
+import { type Build, Eyes, bake, box, cap, cone, cyl, lathe, latheS, lump, sph, tor, tube, warp, TAU, type Col } from './kit';
 
 /** Badeand, brukt både som hatt og som badering rundt båten. Omtrent 1 enhet bred, sitter på y = 0. */
 export const duck = () => bake('duck', (b) => {
@@ -20,14 +20,20 @@ export const duck = () => bake('duck', (b) => {
 });
 
 /** Sittende måke (og kroppen til den flyvende). Omtrent 0.45 m lang, føttene på y = 0. */
-export const gullBody = () => bake('gullbody', (b) => {
-  const W = '#fbfbf7', G = '#9fb0bd', O = '#ffa61f';
+const gullTorsoParts = (b: Build) => {
+  const W = '#fbfbf7', G = '#9fb0bd';
   b.add(warp(sph(0.15, 22, 16), (v) => { v.z *= 1.55; v.y *= 0.92; if (v.z > 0.08) { v.y += (v.z - 0.08) * 0.35; v.x *= 1 - (v.z - 0.08) * 2.6; } }, true), 'matte', W, { p: [0, 0.2, 0.02] }, { paint: (_x, y, z, c) => { if (y > 0.25 && z > -0.02) c.set(G); if (z > 0.21) c.set('#25282f'); } });
+};
+const gullHeadParts = (b: Build) => {
+  const W = '#fbfbf7', O = '#ffa61f';
   b.add(lump(sph(0.105, 20, 16), 0.008, 14), 'matte', W, { p: [0, 0.4, -0.15], s: [1, 1.05, 1.02] });
-  b.add(cyl(0.075, 0.12, 0.16, 16, true), 'matte', W, { p: [0, 0.31, -0.115], r: [-0.3, 0, 0] });
+  b.add(latheS([[0, 0.09], [0.07, 0.08], [0.08, 0.0], [0.103, -0.06], [0.085, -0.115], [0, -0.13]], 20, 18), 'matte', W, { p: [0, 0.31, -0.105], r: [-0.3, 0, 0] });
   b.add(warp(cone(0.042, 0.17, 12), (v) => { v.z *= 0.8; if (v.y > 0.03) v.z -= (v.y - 0.03) * 0.45; }, true), 'gloss', O, { p: [0, 0.385, -0.31], r: [-Math.PI / 2, 0, 0] }, { paint: (_x, y, z, c) => { if (z < -0.33 && y < 0.385) c.set('#e8341c'); } });
   b.add(warp(cone(0.03, 0.1, 10), () => {}, true), 'gloss', '#e58a10', { p: [0, 0.35, -0.28], r: [-Math.PI / 2 - 0.25, 0, 0] });
-});
+};
+export const gullBody = () => bake('gullbody', (b) => { gullTorsoParts(b); gullHeadParts(b); });
+export const gullTorso = () => bake('gulltorso', gullTorsoParts);
+export const gullHead = () => bake('gullhead', gullHeadParts);
 export const gullFeet = () => bake('gullfeet', (b) => {
   for (const s of [-1, 1]) {
     b.add(cyl(0.011, 0.011, 0.1, 8), 'gloss', '#ff9c2a', { p: [s * 0.05, 0.05, 0.01] });

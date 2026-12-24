@@ -10,6 +10,21 @@ import { Rng, type Vec3, norm } from './math';
 export interface Wave { dirx: number; dirz: number; k: number; omega: number; amp: number; q: number; phase: number }
 export const WAVE_COUNT = 10;
 
+/**
+ * Brottsjø: én enslig, høy rygg som ruller over kartet. Legges oppå de vanlige bølgene, bare i høyden:
+ *   u = dx*x + dz*z,  v = -dz*x + dx*z,  s = (u - d) / ROGUE_L
+ *   y += h * exp(-((v - c)/ROGUE_W)^2) * (exp(-s*s) - 0.35*exp(-(s-1.9)^2))
+ * (x,z = hvileposisjon som ellers.) d øker med tida, så ryggen går i retning (dx,dz) med en dal foran seg.
+ */
+export interface Rogue { dx: number; dz: number; d: number; c: number; h: number }
+export const ROGUE_L = 6.5, ROGUE_W = 60;
+/** Bølgene for et hav. Brottsjøen henger på lista så alle som regner ut vannhøyde får den med. */
+export type Sea = Wave[] & { rogue?: Rogue | null };
+export function rogueY(r: Rogue, x: number, z: number): number {
+  const s = (r.dx * x + r.dz * z - r.d) / ROGUE_L; if (s > 5 || s < -3.5) return 0; const v = (-r.dz * x + r.dx * z - r.c) / ROGUE_W;
+  return r.h * Math.exp(-v * v) * (Math.exp(-s * s) - 0.35 * Math.exp(-(s - 1.9) * (s - 1.9)));
+}
+
 export function makeWaves(seed: number): Wave[] {
   const r = new Rng(seed ^ 0x5eaf00d);
   const main = r.range(0, Math.PI * 2);
@@ -33,6 +48,7 @@ export function displace(w: Wave[], x: number, z: number, t: number, sea: number
     const f = v.k * (v.dirx * x + v.dirz * z) - v.omega * t + v.phase, a = v.amp * sea, s = Math.sin(f) * v.q * a;
     dx -= v.dirx * s; dz -= v.dirz * s; dy += a * Math.cos(f);
   }
+  const r = (w as Sea).rogue; if (r) dy += rogueY(r, x, z);
   return [dx, dy, dz];
 }
 

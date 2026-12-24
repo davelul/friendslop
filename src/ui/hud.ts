@@ -25,7 +25,7 @@ const HTML = `
   <div class="kvote"><p><b class="kasse-kr"></b><span class="av-kr"></span></p><div class="stang"><i class="dekk"></i><i class="har"></i></div><small class="ombord"></small></div><div class="pluss"></div>
 </section>
 <section class="oppdrag"><small>Hemmelig</small><p></p><span></span></section>
-<div class="kompass"><div class="band"></div><i class="pil"></i><div class="fyr"><span>${icon('havn')}</span></div><small class="havnavstand"></small></div>
+<div class="kompass"><div class="band"></div><i class="pil"></i><div class="fyr"><span>${icon('havn')}</span></div><small class="havnavstand"></small></div><div class="felt"></div>
 <ul class="folk"></ul>
 <section class="kropp-båt">
   <svg class="lodd" viewBox="0 0 200 200">
@@ -54,10 +54,10 @@ export class Hud {
     hurt: this.q('.hurt'), low: this.q('.lavt'), sea: this.q('.skygge.vann'), draug: this.q('.skygge.draug'), sikte: this.q('.sikte'), lad: this.q('.lading'), ladF: this.q('.lading .fyll'),
     napp: this.q('.napp'), kamp: this.q('.kamp'), kF: this.q('.kamp .fyll'), nål: this.q('.kamp .nål'), ord: this.q('.ord'), dist: this.q('.dist'), klepp: this.q('.klepp'), kleppT: this.q('.klepp span'), kleppF: this.q('.klepp i'),
     seddel: this.q('.seddel'), sted: this.q('.sted'), fase: this.q('.fase'), fik: this.q('.fase .ik'), tid: this.q('.tid'), til: this.q('.til'), har: this.q('.kasse-kr'), av: this.q('.av-kr'), fHar: this.q('.har'), fDekk: this.q('.dekk'), omb: this.q('.ombord'), kvote: this.q('.kvote'),
-    opp: this.q('.oppdrag'), oppT: this.q('.oppdrag p'), oppN: this.q('.oppdrag span'), band: this.q('.band'), fyr: this.q('.fyr'), havn: this.q('.havnavstand'), komp: this.q('.kompass'), folk: this.q('.folk'),
+    opp: this.q('.oppdrag'), oppT: this.q('.oppdrag p'), oppN: this.q('.oppdrag span'), band: this.q('.band'), fyr: this.q('.fyr'), havn: this.q('.havnavstand'), felt: this.q('.felt'), komp: this.q('.kompass'), folk: this.q('.folk'),
     båt: this.q('.båt'), inni: this.q('.inni'), hus: this.q('.hus'), lodd: this.q('.kropp-båt'), v: this.q('.v dd'), vb: this.q('.v'), s: this.q('.s dd'), sb: this.q('.s'), l: this.q('.l dd'), k: this.q('.k dd'), kb: this.q('.k'), m: this.q('.m dd'), mb: this.q('.m'),
     tips: this.q('.tips'), hp: this.q('.hp'), hpF: this.q('.hp i'), luft: this.q('.luft'), luftF: this.q('.luft i'), ekko: this.q('.ekko'), pris: this.q('.prislapp'), prisT: this.q('.prislapp b'), prisK: this.q('.prislapp span'),
-    kant: this.q('.kantret'), kantF: this.q('.kantret i'), all: new B(this.el),
+    kant: this.q('.kantret'), kantF: this.q('.kantret i'), kantB: this.q('.kantret b'), kantS: this.q('.kantret span'), all: new B(this.el),
   };
   private slots = [...this.el.querySelectorAll('.belte li')].map((e) => new B(e as HTMLElement));
   private crew = new Map<number, { e: HTMLElement; navn: B; st: B; hp: B; all: B }>();
@@ -81,14 +81,14 @@ export class Hud {
     n.napp.show(st === 'napp');
     n.kamp.show(st === 'kamp');
     if (st === 'kamp') {
-      const f = fish!, t = Math.min(1, Math.max(0, f.tension)), lvl = f.surge || t > .78 ? 2 : t > .52 ? 1 : 0;
+      const f = fish!, t = Math.min(1, Math.max(0, f.tension)), lvl = f.surge || t > .78 ? 2 : f.warn || t > .52 ? 1 : 0;
       n.kF.s('stroke-dashoffset', (100 - t * 100).toFixed(1)); n.nål.a('transform', `rotate(${(t * 176 - 88).toFixed(1)} 100 100)`);
-      n.kamp.c('gul', lvl === 1).c('rød', lvl === 2).c('rykk', f.surge);
-      n.ord.t(lvl === 2 ? 'SLIPP!' : lvl === 1 ? 'Rolig' : 'Sveiv'); n.dist.t(Math.max(0, Math.round(f.dist)) + ' m igjen' + (f.big ? '. Storfisk' : ''));
+      n.kamp.c('gul', lvl === 1).c('rød', lvl === 2).c('rykk', f.surge).c('varsel', !!f.warn && !f.surge);
+      n.ord.t(lvl === 2 ? 'SLIPP!' : f.warn ? 'Nå kommer den ...' : lvl === 1 ? 'Rolig' : 'Sveiv'); n.dist.t(Math.max(0, Math.round(f.dist)) + ' m igjen' + (f.big ? '. Storfisk' : ''));
       const kl = f.big && (f.land > 0 || f.dist < 6); n.klepp.show(kl);
       if (kl) { n.kleppF.s('transform', `scaleX(${Math.min(1, f.land).toFixed(2)})`); n.kleppT.t(f.land > 0 ? 'Klepper' : g.players.filter((p) => p.online).length > 1 ? 'Få en venn til å klubbe den, eller hold E' : 'Hold E for å kleppe'); }
     }
-    n.kant.show(boat.capsized); if (boat.capsized) n.kantF.s('transform', `scaleX(${boat.right.toFixed(2)})`);
+    const lost = boat.water >= .999 && !boat.capsized; n.kant.show(boat.capsized || lost).c('tapt', lost); n.kantB.t(lost ? 'Båten går ned' : 'Båten ligger opp ned'); n.kantS.t(lost ? 'Den er tapt. Alt om bord også' : pl.mode === 'uti' ? 'Svøm til kjølen og hamre på E' : 'Svøm til kjølen og vend den sammen'); if (boat.capsized) n.kantF.s('transform', `scaleX(${boat.right.toFixed(2)})`);
 
     // --- kompass ---
     const deg = ((d.heading * DEG) % 360 + 360) % 360;
@@ -116,13 +116,14 @@ export class Hud {
     const left = g.phaseEnd - s.t, ph = g.phase;
     n.sted.t(g.overtime > 0 ? `Overtid ${g.overtime}` : REGIONS[g.region]?.name ?? 'Ukjent farvann');
     if (this.icoKey !== ph) { this.icoKey = ph; n.fik.e.innerHTML = icon(ph === 'natt' ? 'mane' : ph === 'kveld' ? 'kveld' : 'sol'); }
-    n.tid.t(clock(left)); n.til.t(ph === 'dag' ? 'til kvelden' : ph === 'kveld' ? 'til natta' : ph === 'natt' ? 'til gry. Dobbel pris' : ''); n.fase.c('haster', left < 20 && left > 0);
+    n.tid.t(clock(left)); n.til.t(ph === 'dag' ? 'til kvelden' : ph === 'kveld' ? 'til natta' : ph === 'natt' ? `til gry. Pris ×${String(Math.round((g.nattpris ?? 2) * 10) / 10).replace('.', ',')}` : ''); n.fase.c('haster', left < 20 && left > 0);
     this.track(d); let deck = this.held; for (const i of s.it) if (i.kind !== 'mine' && (i.frame === 'b' || i.by >= 0)) deck += i.value;
     n.har.t(kr(g.cash)); n.av.t('av ' + num(g.quota)); const q = Math.max(1, g.quota);
     n.fHar.s('transform', `scaleX(${Math.min(1, g.cash / q).toFixed(3)})`); n.fDekk.s('transform', `scaleX(${Math.min(1, (g.cash + deck) / q).toFixed(3)})`);
     n.omb.t(deck >= 1 ? (g.cash + deck >= q ? `+${kr(deck)} om bord. Det holder` : `+${kr(deck)} om bord`) : g.cash >= q ? 'Kvoten er i boks' : 'Ingenting om bord'); n.kvote.c('nok', g.cash + deck >= q);
     if (this.shownKr >= 0 && g.cash > this.shownKr) kick(n.har.e, 'hopp'); this.shownKr = g.cash;
     n.opp.show(!!d.mission && !gull); if (d.mission) { const m = MISSIONS[d.mission.id]; n.oppT.t(m.text); n.oppN.t(d.mission.done ? `Utført. +${m.reward} kr` : `${d.mission.n} av ${m.goal} · ${m.reward} kr`); n.opp.c('utført', d.mission.done); }
+    n.felt.t(d.field ?? '').c('av', !d.field || gull).c('dødt', !!d.field?.startsWith('Død'));
     n.havn.t(d.canDock ? 'Legg til her' : num(d.harborDist) + ' m');
     n.v.t(Math.round(boat.water * 100) + ' %'); n.vb.c('ille', boat.water > .45); n.s.t(Math.round(boat.hull * 100) + ' %'); n.sb.c('ille', boat.hull < .4); n.l.t(num(d.weight) + ' kg');
     n.k.t(`${boat.hold} av ${BOATS[g.boat].holdN}`); n.kb.c('ille', boat.hold >= BOATS[g.boat].holdN); n.m.t(boat.engine ? 'Går' : 'Av'); n.mb.c('går', boat.engine); n.lodd.c('synker', boat.water > .7); n.hus.show(g.boat === 'sjark');
@@ -151,7 +152,7 @@ export class Hud {
     }
     for (const [id, r] of this.crew) if (!g.players.some((p) => p.id === id)) { r.e.remove(); this.crew.delete(id); }
     // Den som teller, oppdager at det er én for mye.
-    const ghost = !!d.draug && d.draug.frame === 'b', tot = g.players.filter((p) => p.online).length, slow = d.ping > 160;
+    const ghost = !!d.draug && d.draug.frame === 'b' && d.draug.reveal >= 1, tot = g.players.filter((p) => p.online).length, slow = d.ping > 160;
     const txt = ghost ? `Om bord: ${aboard + 1} av ${tot}` : slow ? `Treig linje: ${Math.round(d.ping / 10) * 10} ms` : '';
     this.extra.t(txt).c('av', !txt).c('feiltall', ghost); if (this.extra.e.parentElement !== this.n.folk.e || this.extra.e.nextSibling) this.n.folk.e.append(this.extra.e);
   }

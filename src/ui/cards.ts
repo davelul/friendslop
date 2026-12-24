@@ -1,7 +1,7 @@
 // Fangstkort (hermetikketikett), teiplapper, skilt og treff.
 import type { GameEvent, GameState, Pid } from '../sim/types';
 import type { MetaSave } from './api';
-import { FISH, MUTATIONS, RARITY_NAME, REGIONS } from '../sim/content';
+import { FISH, MUTATIONS, RARITY_NAME, REGIONS, UPGRADES } from '../sim/content';
 import { fishSvg, icon } from './art';
 import { burst, calm, h, kg, kick, kr } from './dom';
 import type { Hud } from './hud';
@@ -77,14 +77,15 @@ export class Cards {
       case 'draug': if (e.what === 'kommer') this.toast('Tell hvor mange dere er', 'rar'); else if (e.what === 'avslort') this.sign('Draugen', 'Den der er ikke med oss. Klubb den.', 'natt', 3200); else if (e.what === 'grep') this.toast('Noe holder fast i noen', 'ille'); else this.toast('Draugen dro. Den tok det personlig', 'bra'); break;
       case 'kr': this.hud.coin((e.n > 0 ? '+' : '') + kr(e.n)); if (e.text) this.toast(`${e.text} ${e.n > 0 ? '+' : ''}${kr(e.n)}`, e.n >= 0 ? 'bra' : 'ille'); break;
       case 'toast': if (e.text.includes('på bading')) clearTimeout(this.bathT); this.toast(e.text, e.tone); break;
+      case 'utstyr': { const u = UPGRADES[e.id]; this.sign(u.name, `${e.pid === me ? 'Du' : name(e.pid)} åpnet kassa. ${u.good}${u.bad.startsWith('…') ? ' ' + u.bad.slice(2) : '. ' + u.bad}`, 'dag', 5200, 'vrak'); break; }
       case 'phase': this.phase(e.phase, g); break;
     }
   }
   private phase(p: string, g: GameState | null) {
     const r = REGIONS[g?.region ?? 0];
     if (p === 'dag') this.sign(g && g.overtime > 0 ? `Overtid ${g.overtime}` : r?.name ?? 'Ut på havet', `${g && g.overtime > 0 ? 'Dere kunne dratt hjem' : r?.sub ?? ''}${g ? `. Kvote ${kr(g.quota)}` : ''}`.replace('..', '.'), 'dag', 5000, 'sol');
-    else if (p === 'kveld') this.sign('Kveld', 'Til havn, eller bli ute for dobbel pris?', 'kveld', 5500, 'kveld');
-    else if (p === 'natt') this.sign('Natt', 'Dobbel pris. Tell mannskapet innimellom.', 'natt', 5500, 'mane');
+    else if (p === 'kveld') this.sign('Kveld', 'Til havn, eller bli ute mens prisen stiger?', 'kveld', 5500, 'kveld');
+    else if (p === 'natt') this.sign('Natt', 'Dobbel pris, og den stiger. Motoren høres langt ned.', 'natt', 5500, 'mane');
     else { this.signs.replaceChildren(); this.tin.replaceChildren(); this.mid.replaceChildren(); }
   }
 }

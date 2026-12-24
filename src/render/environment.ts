@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { EnvironmentApi, EnvState, Quality } from './api';
 import { BOATS, halfWidth } from '../sim/boats';
 import { Rng, type Vec3 } from '../sim/math';
+import { ROGUE_L } from '../sim/waves';
 import { bakeTextures, FsPass, type Textures } from './env/bake';
 import { Field } from './env/field';
 import { Islands } from './env/islands';
@@ -60,7 +61,7 @@ export class Environment implements EnvironmentApi {
   update(env: EnvState, dt: number) {
     dt = Math.min(dt, 0.1); this.env = env; const m = this.mood, w = this.waves, t = env.t, su = this.su, o = this.ocean.u;
     if (env.region !== this.region) { const ice = (env.region === 2) !== (this.region === 2); this.region = env.region; if (ice) this.ocean.build(this.quality, env.region === 2); this.dress(); }
-    m.compute(env.day, env.storm, env.region, this.az0); w.t = t; w.sea = env.sea;
+    m.compute(env.day, env.storm, env.region, this.az0); w.t = t; w.sea = env.sea; w.rogue = env.rogue && env.rogue.h > 0.01 ? env.rogue : null;
 
     // Lyn: to raske blink og en hale
     this.flashT += dt; const ft = this.flashT; this.flash = ft < 1.2 ? Math.max(ft < 0.07 ? 0.8 : 0, ft > 0.13 && ft < 0.19 ? 0.75 : 0, ft > 0.26 ? Math.exp(-(ft - 0.26) * 7) * 0.8 : 0.12) : 0;
@@ -102,7 +103,7 @@ export class Environment implements EnvironmentApi {
 
     // Vind og partikler
     const wind = 2.5 + env.sea * 3 + env.storm * 7; this.windX = w.mainX * wind; this.windZ = w.mainZ * wind; this.parts.wx = this.windX; this.parts.wz = this.windZ;
-    this.spray(env, dt, def.length / 2, def.beam / 2); this.parts.update(dt);
+    this.spray(env, dt, def.length / 2, def.beam / 2); this.breaker(env, dt, def.length / 2, def.beam / 2, def.gunwaleY); this.parts.update(dt);
     this.rain.update(dt, t, this.under > 0.5 ? 0 : env.storm, this.windX * 0.9, this.windZ * 0.9, this.lit, 0.42 + this.flash * 0.6);
     this.electric(dt);
     this.wet = Math.max(0, this.wet - dt * 0.55);
@@ -135,6 +136,30 @@ export class Environment implements EnvironmentApi {
         p.spawn(r.chance(0.7) ? 1 : 6, this.v.x, this.v.y, this.v.z, this.v2.x * e + ux, r.range(1.2, 2.8) * e, this.v2.z * e + uz, r.range(0.14, 0.34) * (0.8 + e * 0.4), r.range(0.45, 0.85), 1, 1, 1, 0.85, 0.6, 0.6, 8, 0, 0, r.range(0, 6.3)); }
       if (this.bowT > 6) this.bowT = 0;
     }
+  }
+
+  private rogueD = NaN; private rogueS = NaN; private rogueT = 0;
+  /** Brottsjøen: røyk som blåser av toppen, og én svær dusj over ripa i det kammen treffer båten. */
+  private breaker(env: EnvState, dt: number, hl: number, hb: number, gun: number) {
+    const w = this.waves, g = w.rogue, r = this.rng, p = this.parts, cam = this.camera.position; if (!g || dt <= 0) { this.rogueD = this.rogueS = NaN; return; }
+    const sp = Number.isNaN(this.rogueD) ? 0 : Math.min(16, Math.max(0, (g.d - this.rogueD) / dt)); this.rogueD = g.d;
+    const cu = g.dx * cam.x + g.dz * cam.z, cv = -g.dz * cam.x + g.dx * cam.z, away = Math.abs(cu - g.d);
+    if (away < 170 && this.under < 0.5) {
+      const reach = 16 + away * 0.75; this.rogueT = Math.min(24, this.rogueT + dt * Q[this.quality].probes * 17); const big = 0.8 + Math.min(1.6, away / 60);
+      while (this.rogueT > 1) { this.rogueT -= 1; if (p.count > p.max * 0.86) continue; const v = cv + r.range(-reach, reach), e = Math.exp(-(((v - g.c) / 60) ** 2)) * g.h; if (e < 0.5 || r.next() > e * 0.7) continue;
+        const u = g.d + r.range(-0.6, 1.6), x = g.dx * u - g.dz * v, z = g.dz * u + g.dx * v; w.displace(x, z); const k = Math.min(1.5, e / 2), f = sp * r.range(0.35, 0.8), n = r.next();
+        p.spawn(n < 0.66 ? 1 : 7, x + w.dx, w.dy + 0.05, z + w.dz, g.dx * f + r.range(-0.8, 0.8), (0.5 + r.next() ** 2 * 4.2) * k, g.dz * f + r.range(-0.8, 0.8), r.range(0.18, 0.55) * k * big, r.range(0.5, 1.25), 1, 1, 1, n < 0.66 ? 0.85 : 0.2, 0.9, 0.7, 6, n < 0.66 ? 0.16 : 0, 0, r.range(0, 6.3)); }
+    }
+    const s = (g.dx * this.boatRestX + g.dz * this.boatRestZ - g.d) / ROGUE_L, was = this.rogueS; this.rogueS = s; const e = g.h * Math.exp(-(((-g.dz * this.boatRestX + g.dx * this.boatRestZ - g.c) / 60) ** 2));
+    if (!(was > 0.45 && s <= 0.45 && was - s < 1.5) || !env.boatVisible || e < 0.4) return;
+    // Lo side: ripa som vender mot bølgen
+    this.v2.set(-g.dx, 0, -g.dz).applyQuaternion(this.qInv.copy(this.boatQ).invert()); const lx = this.v2.x, lz = this.v2.z, k = Math.min(1.5, 0.45 + e * 0.4), n = Math.min(190, Math.floor(p.max * 0.12) + 50);
+    for (let i = 0; i < n; i++) { const a = r.range(-1.35, 1.35) + Math.atan2(lx * hl, lz * hb); this.v.set(Math.sin(a) * hb, gun * 0.7, Math.cos(a) * hl).applyQuaternion(this.boatQ).add(this.boatPos); const q = r.next(), f = r.range(0.8, 4.2) * k, up = (2.4 + r.next() * 5) * k;
+      if (q < 0.22) p.spawn(0, this.v.x, this.v.y, this.v.z, g.dx * f + r.range(-0.7, 0.7), up * 0.8, g.dz * f + r.range(-0.7, 0.7), r.range(0.07, 0.2) * k, r.range(0.6, 1.2), 1, 1, 1, 0.8, 0.45, 0.6, 9.5, 0.09, 0, r.range(0, 6.3)); // tung skumdusj, synlig også helt inntil
+      else if (q < 0.5) p.spawn(r.chance(0.7) ? 1 : 6, this.v.x, this.v.y, this.v.z, g.dx * f + r.range(-1, 1), up, g.dz * f + r.range(-1, 1), r.range(0.3, 0.75) * k, r.range(0.8, 1.5), 1, 1, 1, 0.95, 0.9, 0.5, 9, 0.04, 0, r.range(0, 6.3));
+      else p.spawn(2, this.v.x, this.v.y, this.v.z, g.dx * f * 1.4 + r.range(-1.5, 1.5), up * 1.15, g.dz * f * 1.4 + r.range(-1.5, 1.5), r.range(0.009, 0.026), r.range(0.8, 1.6), 1.05, 1.12, 1.15, 0.95, 0, 0.12, 9.8, 0.5); }
+    for (let i = -2; i <= 2; i++) this.field.stamp(this.boatRestX - g.dx * hb + this.sin * i * hl * 0.4, this.boatRestZ - g.dz * hb + this.cos * i * hl * 0.4, 0.8, 0.12, 0.9);
+    if (cam.distanceTo(this.boatPos) < hl + 2) this.wet = Math.max(this.wet, 0.72);
   }
 
   splash(p: Vec3, size: number) {
@@ -185,16 +210,18 @@ export class Environment implements EnvironmentApi {
     return true;
   }
 
-  private cold = true; private idle = 0; private wait: [Quality, boolean][] = [['middels', false], ['middels', true], ['hoy', false], ['hoy', true], ['lav', false], ['lav', true]];
+  private cold = true; private idle = 0; private wait: [Quality, boolean, boolean][] = [];
   /** Tegner alle effektene én gang uten at de synes, så første lyn, sprut og regn ikke hakker. */
   private warm(cam: THREE.PerspectiveCamera) {
-    this.cold = false; const all = [this.parts.mesh, this.bolts.mesh, this.rain.group, this.islands.beam], was = all.map((o) => o.visible), gs = [this.parts.mesh, this.bolts.mesh, ...(this.rain.group.children as THREE.Mesh[])].map((m) => m.geometry as THREE.InstancedBufferGeometry), n = gs.map((g) => g.instanceCount);
+    this.cold = false; // først brottsjøen for det vi ser nå, så resten
+    if (!this.wait.length) for (const q of [this.quality, 'middels', 'hoy', 'lav'] as Quality[]) for (const ice of [this.region === 2, this.region !== 2]) this.wait.push([q, ice, true], [q, ice, false]);
+    const all = [this.parts.mesh, this.bolts.mesh, this.rain.group, this.islands.beam], was = all.map((o) => o.visible), gs = [this.parts.mesh, this.bolts.mesh, ...(this.rain.group.children as THREE.Mesh[])].map((m) => m.geometry as THREE.InstancedBufferGeometry), n = gs.map((g) => g.instanceCount);
     for (const o of all) o.visible = true; for (const g of gs) g.instanceCount = Math.max(1, g.instanceCount); this.renderer.setScissorTest(false); this.renderer.render(this.scene, cam); this.renderer.clear(true, true, false); this.post.warm();
     all.forEach((o, i) => (o.visible = was[i]!)); gs.forEach((g, i) => (g.instanceCount = n[i]!)); this.renderer.setRenderTarget(this.post.scene);
   }
   /** Bygger havet for de andre kvalitetene og farvannene i bakgrunnen, ett om gangen. */
   private ahead(cam: THREE.PerspectiveCamera) {
-    if (!this.wait.length || ++this.idle < 90) return; this.idle = 0; const [q, ice] = this.wait.shift()!, m = new THREE.Mesh(this.probe, this.ocean.variant(q, ice)[0]!.m); this.renderer.compile(m, cam);
+    if (!this.wait.length || ++this.idle < 40) return; this.idle = 0; const m = new THREE.Mesh(this.probe, this.ocean.variant(...this.wait.shift()!)[0]!.m); this.renderer.compile(m, cam);
   }
   private probe = new THREE.BufferGeometry();
 

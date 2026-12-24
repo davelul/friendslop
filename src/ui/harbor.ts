@@ -1,6 +1,6 @@
 // Havna: sluttseddel, utstyr, butikk og rute. Pluss inkassobrevet og seiersdiplomet.
 import type { GameState, HarborStage, HarborState, Pid, PInfo, PStats } from '../sim/types';
-import { PLAYER_COLORS, RARITY_NAME, REGIONS, ROUTES, SHOP, UPGRADES } from '../sim/content';
+import { HATS, HAT_IDS, PLAYER_COLORS, RARITY_NAME, REGIONS, ROUTES, SHOP, UPGRADES } from '../sim/content';
 import { fishSvg, icon } from './art';
 import { burst, calm, h, kg, kick, kr, num, pick } from './dom';
 import { btn, face, ic, type Ctx } from './menu';
@@ -114,6 +114,7 @@ export class EndScreen {
   constructor(private x: Ctx) {}
   get open() { return !this.el.classList.contains('av'); }
   hide() { if (this.key) { this.key = ''; this.el.classList.add('av'); this.el.replaceChildren(); } }
+  private nextHat() { const e = this.x.meta.earned, n = HAT_IDS.map((i) => HATS[i]).filter((q) => q.needKr > e).sort((a, b) => a.needKr - b.needKr)[0]; return n ? `${kr(n.needKr - e)} igjen til hatten «${n.name}». Pengene teller selv om dere tapte.` : 'Du har alle hattene. Gå ut og ta litt luft.'; }
   update(g: GameState, me: Pid) {
     const key = [g.phase, g.seed, g.overtime, g.awards.length, me].join('.'); if (key === this.key) return; const first = !this.key; this.key = key;
     const win = g.phase === 'seier', { cb } = this.x, host = me === 0, ps = g.players, by = (n: string): PInfo | undefined => ps.find((p) => p.name === n);
@@ -122,7 +123,7 @@ export class EndScreen {
     this.el.className = 'slutten ' + (win ? 'seier' : 'tap'); this.el.replaceChildren(
       win ? h('section', { class: 'ark diplom' }, h('div', { class: 'stråler' }), h('h2', null, 'Dere overlevde'), h('p', null, `${list(ps.map((p) => p.name || 'Navnløs'))} har fullført siste hal og skylder ingen noe. Det er aldri skjedd før.`), h('div', { class: 'segl stort' }, h('strong', null, kr(g.earned))), h('p', { class: 'under' }, g.best ? `Beste fangst: ${g.best.title}, ${kr(g.best.kr)}` : 'Beste fangst: ingen. Imponerende'), h('span', { class: 'stempel ok stor' }, 'Bestått'))
         : h('section', { class: 'ark inkasso' }, h('header', null, h('b', null, 'Kyst Inkasso AS'), h('small', null, 'Vi finner deg. Også på sjøen')), h('p', null, `Til ${skipper} med mannskap`), h('h2', null, 'Vi tar båten'), h('p', null, `Kvoten var ${kr(g.quota)}. Dere hadde ${kr(g.cash)}. Vi har regnet på det flere ganger, mest for moro skyld.`), h('p', null, 'Oljehyrene kan dere beholde. De lukter.'),
-          h('dl', null, h('dt', null, 'Tjent på turen'), h('dd', null, kr(g.earned)), h('dt', null, 'Fisk levert'), h('dd', null, num(g.caught) + ' stk'), h('dt', null, 'Beste fangst'), h('dd', null, g.best ? `${g.best.title}, ${kr(g.best.kr)}` : 'Ingen')), h('span', { class: 'stempel nei stor' }, 'Beslaglagt')),
+          h('dl', null, h('dt', null, 'Tjent på turen'), h('dd', null, kr(g.earned)), h('dt', null, 'Fisk levert'), h('dd', null, num(g.caught) + ' stk'), h('dt', null, 'Beste fangst'), h('dd', null, g.best ? `${g.best.title}, ${kr(g.best.kr)}` : 'Ingen')), h('p', { class: 'nestehatt' }, this.nextHat()), h('span', { class: 'stempel nei stor' }, 'Beslaglagt')),
       h('section', { class: 'heder' },
         g.awards.length > 0 && h('ul', { class: 'priser' }, g.awards.slice(0, 6).map((a, i) => { const p = by(a.name); return h('li', { style: `--n:${i};--c:${p ? PLAYER_COLORS[p.color % 4] : '#fffdf2'}` }, p ? face(p.color, p.hat, !win) : ic('krone'), h('div', null, h('small', null, a.name), h('b', null, a.title), h('p', null, a.text))); })),
         h('div', { class: 'ark logg' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Logg'), COLS.map(([, t]) => h('th', null, t)))), h('tbody', null, ps.map((p) => h('tr', { style: `--c:${PLAYER_COLORS[p.color % 4]}` }, h('th', null, h('i', { class: 'bøye' }), p.name || 'Navnløs'), COLS.map(([k]) => h('td', { class: ps.length > 1 && p.stats[k] > 0 && p.stats[k] === max[k] ? 'mest' : '' }, num(p.stats[k])))))))),

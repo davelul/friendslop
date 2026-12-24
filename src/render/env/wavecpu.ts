@@ -1,8 +1,19 @@
-import { makeWaves, WAVE_COUNT, type Wave } from '../../sim/waves';
+import { makeWaves, ROGUE_L, ROGUE_W, rogueY, WAVE_COUNT, type Rogue, type Wave } from '../../sim/waves';
+
+/**
+ * Brottsjøen i shaderne, samme formel som rogueY i sim/waves.ts. uRg = (dx, dz, d, c), uRh = høyde (0 = ingen).
+ * rogueS gir (s, v, styrke på tvers). Langt unna gjøres ryggen litt bredere, ellers hakker den i det grove nettet der ute.
+ */
+export const ROGUE_GLSL = /* glsl */`
+uniform vec4 uRg; uniform float uRh;
+vec3 rogueS(vec2 r,float dist){ float L=${ROGUE_L.toFixed(3)}*(1.+2.*smoothstep(150.,700.,dist)); float v=(dot(vec2(-uRg.y,uRg.x),r)-uRg.w)/${ROGUE_W.toFixed(3)}; return vec3((dot(uRg.xy,r)-uRg.z)/L,L,exp(-v*v)); }
+float rogueH(vec3 q){ return q.x>5.||q.x<-3.5?0.:uRh*q.z*(exp(-q.x*q.x)-.35*exp(-(q.x-1.9)*(q.x-1.9))); }
+float rogueD(vec3 q){ return q.x>5.||q.x<-3.5?0.:uRh*q.z/q.y*(-2.*q.x*exp(-q.x*q.x)+.7*(q.x-1.9)*exp(-(q.x-1.9)*(q.x-1.9))); } // stigning i fartsretningen
+`;
 
 /** Samme formel som sim/waves.ts, men uten å lage søppel hver bilderute. */
 export class WaveSampler {
-  waves: Wave[]; t = 0; sea = 0;
+  waves: Wave[]; t = 0; sea = 0; rogue: Rogue | null = null;
   dx = 0; dy = 0; dz = 0; /** folding: sum(q*a*k*cos f), høy på kammer */ fold = 0;
   mainX = 1; mainZ = 0;
   constructor(seed: number) { this.waves = makeWaves(seed); this.setSeed(seed); }
@@ -14,6 +25,7 @@ export class WaveSampler {
       const c = Math.cos(f), s = Math.sin(f) * v.q * a;
       dx -= v.dirx * s; dz -= v.dirz * s; dy += a * c; if (i < 7) fold += v.q * a * v.k * c;
     }
+    if (this.rogue) dy += rogueY(this.rogue, x, z);
     this.dx = dx; this.dy = dy; this.dz = dz; this.fold = fold;
   }
   /** Finner hvilepunktet under (x,z). Etterpå er dx/dy/dz satt. rest = x-dx, z-dz */

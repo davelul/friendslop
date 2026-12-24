@@ -1,5 +1,6 @@
 import type { Quat, Vec3 } from './math';
 import type { BoatKind } from './boats';
+import type { Rogue } from './waves';
 import type { FishId, HatId, LootId, MissionId, Mutation, RouteId, ShopId, UpgradeId } from './content';
 
 export type Pid = number; // 0 = vert
@@ -26,6 +27,7 @@ export interface LineSnap {
   tension: number; // 0..1+, ryker ved 1
   power: number;   // lading 0..1
   dist: number; big: boolean; surge: boolean; // surge: fisken rykker, slipp opp!
+  warn?: boolean; // den samler krefter, rykket kommer straks
   fish?: FishId; mut?: Mutation | null; kg?: number; loot?: LootId; // det som henger på, fra kampen starter
   land: number;    // 0..1 klepp-framdrift for storfisk
 }
@@ -47,6 +49,9 @@ export interface Snapshot {
   n: number; t: number; sea: number; day: number; // day: 0 = morgen, .5 = solnedgang, .75 midnatt, 1 = gry
   storm: number; // 0..1 regn, mørke skyer, lyn
   boat: BoatSnap; pl: PlayerSnap[]; ln: LineSnap[]; it: ItemSnap[]; dr: DraugSnap | null;
+  rw?: Rogue | null;  // brottsjø på vei
+  tv?: { p: Vec3; yaw: number; st: 'kommer' | 'sitter' | 'flyr'; fish?: FishId } | null; // tyvmåke etter fisken på dekk
+  ka?: Vec3 | null;   // flytende kasse med utstyr
 }
 
 export interface Spot { id: number; p: Vec3; r: number; rich: number; kind: 'fisk' | 'vrak' }
@@ -62,6 +67,7 @@ export interface HarborState {
   reason: 'kai' | 'slept' | 'sank' | 'dode';
 }
 export interface GameState {
+  nattpris?: number; // hva fisken ganges med akkurat nå
   departed?: boolean; // har vært ute av havna denne turen
   v: number; phase: Phase; phaseEnd: number; // vertens tid
   seed: number; region: number; leg: number; overtime: number;
@@ -81,6 +87,8 @@ export type GameEvent =
   | { k: 'engine'; ok: boolean; p: Vec3 }
   | { k: 'stall' | 'capsize' | 'righted' | 'sink' | 'leak' | 'thunder' }
   | { k: 'boom'; p: Vec3 }
+  | { k: 'utstyr'; id: UpgradeId; pid: Pid } // kassa ble fisket opp
+  | { k: 'brott'; what: 'kommer' | 'treff'; side: number /*bredsidehet -1..1, minus er fra babord*/ }
   | { k: 'zap'; from: Vec3; to: Vec3[] }
   | { k: 'draug'; what: 'kommer' | 'avslort' | 'grep' | 'borte' }
   | { k: 'kr'; n: number; text: string }
@@ -97,7 +105,7 @@ export type Cmd =
   | { k: 'ready'; v: boolean } | { k: 'start' }
   | { k: 'swing' } | { k: 'honk' } | { k: 'drop' } | { k: 'throw' }
   | { k: 'pick'; item: number } | { k: 'motor' } | { k: 'helm'; on: boolean }
-  | { k: 'store' } | { k: 'winch' } | { k: 'climb' } | { k: 'pull'; pid: Pid } | { k: 'right' } | { k: 'klepp' }
+  | { k: 'store' } | { k: 'winch' } | { k: 'kasse' } | { k: 'climb' } | { k: 'pull'; pid: Pid } | { k: 'right' } | { k: 'klepp' }
   | { k: 'dock' } | { k: 'vote'; i: number; s?: string /*steget stemmen gjelder*/ } | { k: 'buy'; id: ShopId; s?: string } | { k: 'again' };
 /** Fra vert til én spiller: tvungen flytting eller dytt. */
 export interface Order { warp: number; mode?: PMode; p?: Vec3; yaw?: number; push?: Vec3; down?: number }
@@ -109,4 +117,4 @@ export type HostMsg =
   | { m: 's'; s: Snapshot } | { m: 'g'; g: GameState } | { m: 'e'; e: GameEvent[] }
   | { m: 'o'; o: Order } | { m: 'oppdrag'; o: MissionView | null };
 export type ClientMsg = { m: 'hei'; profile: Profile; ver: number; key: string } | { m: 'i'; i: PlayerInput } | { m: 'c'; c: Cmd } | { m: 'ping' };
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;

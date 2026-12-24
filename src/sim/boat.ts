@@ -6,7 +6,7 @@ const G = 9.81;
 interface HullPoint { p: Vec3; area: number; col: number; prev: number }
 export interface Load { p: Vec3; kg: number }
 export interface Pull { at: Vec3; /*båtrom*/ f: Vec3 /*verden, newton*/ }
-export interface BoatMods { lift: number; thrust: number; bail: number }
+export interface BoatMods { lift: number; thrust: number; bail: number; stiff?: number /*flere ombord som holder balansen*/ }
 
 /** Stivt legeme på bølger. Vekt om bord gir krengning, og rekka under vann gir vann i båten. Alt annet følger av det. */
 export class Boat {
@@ -98,6 +98,7 @@ export class Boat {
     for (const pl of pulls) { f = add(f, pl.f); tq = add(tq, cross(pl.at, qinvrot(this.q, pl.f))); }
     tq[0] -= this.w[0] * I[0] * 1.1; tq[2] -= this.w[2] * I[2] * 1.3;
 
+    if (mods.stiff && !this.capsized) tq[2] -= (qrot(this.q, [1, 0, 0])[1] * 2.2 + this.w[2] * 1.4) * I[2] * mods.stiff;
     if (this.steady > 0 && !this.capsized) { this.steady -= dt; tq[2] -= (qrot(this.q, [1, 0, 0])[1] * 7 + this.w[2] * 3) * I[2] * Math.min(1, this.steady / 2); } // rolig mens folk klatrer om bord igjen
     if (this.capsized) {
       // Hviler med kjølen i været til noen drar den rundt

@@ -84,7 +84,8 @@ float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fra
 void main(){
   vec3 d=normalize(vD);
   if(uUnder>.5){ float u=d.y*.5+.5; vec3 c=uUnderCol*mix(.12,1.7,u*u*u); c+=uUnderCol*pow(max(dot(d,uKeyDir),0.),5.)*1.1; gl_FragColor=vec4(c,1.); return; }
-  vec3 c=skyBase(d); float y=d.y, sunD=0.;
+  float y=d.y, sunD=0.; if(y<-.03){ gl_FragColor=vec4(uDeep,1.); return; } // skjules av havet uansett
+  vec3 c=skyBase(d);
   if(y>0.){
     // Stjerner i to størrelser
     if(uStars>.01){
@@ -97,7 +98,7 @@ void main(){
     // Måne med tegnede kratre
     if(uMoonVis>.01){ float m=dot(d,uMoonDir); vec3 r=normalize(cross(uMoonDir,vec3(0.,1.,0.))), up=cross(r,uMoonDir); vec2 mp=vec2(dot(d,r),dot(d,up))/.045; float R=length(mp);
       if(m>0.){ float disk=smoothstep(1.,.955,R); float cr=textureLod(uFoamTex,mp*.09+.31,1.).b; vec3 mc=mix(vec3(.40,.50,.72),vec3(1.,.98,.93),smoothstep(.42,.56,cr))*mix(.7,1.,sqrt(max(1.-R*R,0.)));
-        c=mix(c,mc*.98,disk*uMoonVis); c+=vec3(.36,.52,.85)*(exp(-R*.55)*.5+exp(-R*.14)*.13)*uMoonVis; } }
+        c=mix(c,mc*.98,disk*uMoonVis); c+=vec3(.36,.52,.85)*(exp(-R*.55)*.5+exp(-R*.14)*.13)*uMoonVis*smoothstep(0.,.35,m); } }
     // Sol: tydelig skive, varm krone
     if(uSunVis>.01){ float s=max(dot(d,uSunDir),0.); float a=acos(min(s,1.)); sunD=smoothstep(.034,.0305,a)*uSunVis; c+=uSunCol*(exp(-a*26.)*.9+exp(-a*7.)*.18)*uSunVis*(1.-.75*uStorm); }
     // Nordlys: lys samles oppover i høyden, så båndene henger som forheng
@@ -128,7 +129,7 @@ export class Sky {
   mesh: THREE.Mesh; mat: THREE.ShaderMaterial; private rough: THREE.WebGLRenderTarget | null = null; private fine: THREE.WebGLRenderTarget | null = null; private next: THREE.WebGLRenderTarget | null = null; private tile = -1; readonly cloudLod = { value: 3 }; private bakeMat: THREE.ShaderMaterial; private key = '';
   constructor(public su: SkyUniforms, tex: Textures) {
     this.mat = rawMat({
-      vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, depthWrite: false, defines: { AUR: 16 },
+      vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, depthWrite: false,
       uniforms: { ...su, uMoonDir: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Color() }, uUnderCol: { value: new THREE.Color() }, uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uStars: { value: 0 }, uAurora: { value: 0 }, uTime: { value: 0 }, uUnder: { value: 0 }, uDisk: { value: 22 }, uLod: { value: 0 }, uCloudLod: this.cloudLod, uAurN: { value: 10 }, uAur: { value: new THREE.Vector2() } },
     });
     this.mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.5; this.mesh.name = 'himmel';

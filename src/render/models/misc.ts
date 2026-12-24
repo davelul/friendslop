@@ -1,8 +1,9 @@
 // Løse ting: vrakgods, miner, måka, duppen og merkene på gode fiskeplasser.
 import * as THREE from 'three';
 import type { LootId } from '../../sim/content';
-import { Build, Puffs, bake, box, cap, cone, cyl, damp, extrude, halo, lathe, lump, mat, once, put, sign, sph, tor, tube, warp, TAU, type V3 } from './kit';
-import { addGullEyes, gullBody, gullFeet, makeHat } from './hats';
+import type { Models } from '../api';
+import { Build, Eyes, Puffs, bake, box, canvasTex, cap, cone, cyl, damp, extrude, grid, halo, lathe, lump, mat, once, put, sign, sph, tor, tube, warp, TAU, type V3 } from './kit';
+import { addGullEyes, gullBody, gullFeet, gullHead, gullTorso, makeHat } from './hats';
 
 /* ------------------------------------------------------------ vrakgods */
 const barnacle = (b: Build, p: V3, r: V3, s = 1) => { b.at({ p, r, s }, () => { b.add(cone(0.026, 0.026, 9), 'matte', '#ded7c3', { p: [0, 0.01, 0] }); b.add(cyl(0.0085, 0.0085, 0.006, 7), 'matte', '#3c3a33', { p: [0, 0.0215, 0] }); }); };
@@ -62,14 +63,81 @@ export function makeLoot(id: LootId): { group: THREE.Group; update(o: { fuse?: n
 /* ------------------------------------------------------------ måka */
 const wingGeo = () => bake('vinge', (b) => { b.add(warp(box(0.3, 0.025, 0.2, 0.01, 2), (v) => { v.z += (v.x + 0.15) * -0.12; v.z *= 1 - (v.x + 0.15) * 0.4; }), 'matte', '#a9b8c4', { p: [0.15, 0, 0] }, { paint: (_x, y, z, c) => { if (y < 0 || z > 0.07) c.set('#fbfbf7'); } }); });
 const tipGeo = () => bake('vingespiss', (b) => { b.add(warp(box(0.34, 0.02, 0.17, 0.008, 2), (v) => { const u = (v.x + 0.17) / 0.34; v.z = v.z * (1 - u * 0.72) + u * 0.09; }), 'matte', '#a9b8c4', { p: [0.17, 0, -0.012] }, { paint: (x, y, _z, c) => { if (y < 0) c.set('#fbfbf7'); if (x > 0.24) c.set('#22252c'); } }); });
-export function makeGull(): { group: THREE.Group; update(dt: number, t: number, speed: number): void } {
-  const group = new THREE.Group(), body = new THREE.Group(), b = gullBody(), feet = gullFeet(); b.position.y = -0.2; feet.position.set(0, -0.2, 0.16); feet.rotation.x = 1.25; body.add(b, feet); const eyes = addGullEyes(b), hat = put(makeHat('sydvest', '#f2b41c'), [0, 0.51, -0.135], [0.05, 0, 0.08], 0.42); b.add(hat); group.add(body);
-  const W: [THREE.Group, THREE.Group][] = []; for (const s of [-1, 1]) { const w = new THREE.Group(), tip = new THREE.Group(); w.position.set(s * 0.1, 0.05, -0.01); w.scale.x = s; w.add(wingGeo()); tip.position.x = 0.29; tip.add(tipGeo()); w.add(tip); body.add(w); W.push([w, tip]); }
-  const ph0 = Math.random() * 9; let ph = ph0, tilt = 0, ly = NaN, vy = 0;
-  return { group, update(dt, t, speed) {
-    dt = Math.min(dt, 0.1); if (dt > 0) { if (ly === ly) vy = damp(vy, (group.position.y - ly) / dt, 5, dt); ly = group.position.y; } const glide = speed > 3 && Math.sin(t * 0.8 + ph0) > 0.35 && vy < 0.6 ? 1 : 0; ph += dt * (glide ? 1.5 : 9 + Math.min(6, speed * 0.5) + Math.max(0, vy) * 2.5);
-    const f = Math.sin(ph), a = glide ? 0.12 + f * 0.05 : f * 0.75 + 0.12; for (const [w, tip] of W) { w.rotation.z = (w.scale.x > 0 ? 1 : -1) * a; tip.rotation.z = glide ? -0.18 : Math.sin(ph - 0.9) * 0.6; }
-    tilt = damp(tilt, Math.min(0.35, speed * 0.05), 4, dt); body.rotation.set(-0.25 + tilt * 0.9 - Math.max(-0.4, Math.min(0.4, vy * 0.12)) * -1, 0, Math.sin(t * 1.3 + ph0) * 0.06); body.position.y = glide ? 0 : -Math.cos(ph) * 0.04; b.rotation.x = 0.2; feet.rotation.x = 1.25 + Math.sin(t * 7) * 0.15; eyes.update(dt, t);
+/** Innbruddsutstyr i måkestørrelse. */
+const STR = '#f6f3ea', INK = '#1b1c22';
+const thiefShirt = () => bake('tyv:genser', (b) => {
+  const N = 27, rows: V3[][] = []; const pt = (z: number): [number, number] => { const q = Math.sqrt(Math.max(0, 1 - ((z + 0.002) / 0.242) ** 2)); return [0.158 * q, 0.147 * q]; };
+  for (let i = 0; i < N; i++) { const z0 = -0.236 + i * 0.0128, z1 = z0 + 0.0128, a = pt(z0), c = pt(z1); rows.length = 0; for (const [z, [w, h]] of [[z0, a], [z1, c]] as const) { const r: V3[] = []; for (let k = 0; k <= 26; k++) { const q = k / 26 * TAU; r.push([Math.cos(q) * w, 0.2 + Math.sin(q) * h, 0.02 + z]); } rows.push(r); } b.add(grid(rows, true), 'thin', Math.floor(i / 3) % 2 ? INK : STR); }
+  b.add(tor(0.137, 0.013, 28, 8), 'matte', INK, { p: [0, 0.2, 0.125], s: [1.02, 0.95, 1] });
+});
+/** Brettet vinge. Grå, med svart spiss som peker bakover. */
+const foldGeo = () => bake('vinge:brett', (b) => { b.add(warp(sph(1, 26, 18), (v) => { const u = (v.z + 1) / 2; v.x *= 0.03; v.y = v.y * 0.082 * (1 - u * u * 0.72) + u * u * 0.03; v.z = v.z * 0.19 + 0.05; }, true), 'matte', '#a3b3bf', {}, { paint: (_x, y, z, c) => { if (z > 0.165) c.set('#22252c'); else if (y < -0.045 + z * 0.12) c.set('#fbfbf7'); else if (Math.sin(z * 70 + y * 60) > 0.86) c.multiplyScalar(0.8); } }); });
+const thiefHead = () => bake('tyv:hode', (b) => {
+  b.add(warp(cyl(0.114, 0.114, 0.088, 28, true), () => {}), 'matte', '#17181d', { p: [0, 0.437, -0.15], s: [1, 1, 1.02] }); b.add(tor(0.111, 0.008, 28, 6), 'matte', '#17181d', { p: [0, 0.481, -0.15], r: [Math.PI / 2, 0, 0] }); b.add(tor(0.111, 0.008, 28, 6), 'matte', '#17181d', { p: [0, 0.393, -0.15], r: [Math.PI / 2, 0, 0] });
+  for (let i = 0; i < 5; i++) b.add(cyl(0.0835 + i * 0.0072, 0.0907 + i * 0.0072, 0.0225, 24, true), 'thin', i % 2 ? STR : INK, { p: [0, 0.345 - i * 0.0212, -0.116 + i * 0.0066], r: [-0.3, 0, 0] }); b.add(tor(0.081, 0.013, 24, 8), 'matte', INK, { p: [0, 0.356, -0.12], r: [Math.PI / 2 - 0.3, 0, 0] });
+  b.add(sph(0.026, 10, 8), 'matte', '#17181d', { p: [0, 0.437, -0.03] }); for (const s of [-1, 1]) b.add(box(0.036, 0.13, 0.01, 0.003), 'matte', '#17181d', { p: [s * 0.035, 0.385, 0.0], r: [-0.5, 0, s * 0.45] });
+  b.add(lump(warp(sph(0.113, 22, 14), (v) => { if (v.y < 0) v.y *= 0.2; else v.y *= 0.95; }, true), 0.008, 18), 'knit', '#2a2c36', { p: [0.004, 0.495, -0.14], r: [-0.12, 0, 0.1] }); b.add(tor(0.106, 0.021, 24, 8), 'knit', '#1b1c22', { p: [0, 0.495, -0.143], r: [Math.PI / 2 - 0.12, 0.1, 0] }); b.add(lump(sph(0.03, 12, 10), 0.006, 40), 'knit', '#e4392b', { p: [-0.012, 0.612, -0.128] });
+});
+export function makeGull(): ReturnType<Models['makeGull']> {
+  const group = new THREE.Group(), body = new THREE.Group(), b = new THREE.Group(), hd = new THREE.Group(), feet = gullFeet(), shirt = thiefShirt(), kit = thiefHead(), hat = put(makeHat('sydvest', '#f2b41c'), [0, 0.51, -0.135], [0.05, 0, 0.08], 0.42);
+  const HP = 0.29, HZ = -0.08, hi = put(new THREE.Group(), [0, -HP, -HZ]); hd.position.set(0, HP, HZ); hd.rotation.order = 'YXZ'; hd.add(hi); hi.add(gullHead(), hat, kit); const eyes = addGullEyes(hi); shirt.visible = kit.visible = false; b.add(gullTorso(), hd, shirt); body.add(b, feet); group.add(body);
+  const brows = [-1, 1].map((s, i) => { const o = bake('tyv:bryn' + s, (q) => { q.add(cap(0.17, 1.15, 10), 'matte', '#17181d', { p: [0, 0.74, -0.8], r: [0, 0, Math.PI / 2 + s * 0.42] }); }); eyes.balls[i]!.add(o); return o; }), folds = [-1, 1].map((s) => { const o = put(foldGeo(), [s * 0.142, 0.232, -0.01]); b.add(o); return o; });
+  const W: [THREE.Group, THREE.Group, number][] = []; for (const s of [-1, 1]) { const w = new THREE.Group(), tip = new THREE.Group(); w.scale.x = s; w.rotation.order = 'YZX'; w.add(wingGeo()); tip.add(tipGeo()); w.add(tip); b.add(w); W.push([w, tip, s]); }
+  const ph0 = Math.random() * 9; let ph = ph0, tilt = 0, ly = NaN, vy = 0, k = -1, next = 0, hy = 0, hx = 0, hr = 0, th = 0, yaw = 0, pit = 0, rol = 0, thr = 0, thief = false;
+  const L = THREE.MathUtils.lerp;
+  return { group, setThief(on) { thief = on; shirt.visible = kit.visible = on; hat.visible = !on; }, update(dt, t, speed, pose = 'fly') {
+    dt = Math.min(dt, 0.1); if (dt > 0) { if (ly === ly) vy = damp(vy, (group.position.y - ly) / dt, 5, dt); ly = group.position.y; } const sit = pose === 'sitt' ? 1 : 0; k = k < 0 ? sit : damp(k, sit, 11, dt); if (Math.abs(k - sit) < 0.002) k = sit;
+    const glide = speed > 3 && Math.sin(t * 0.8 + ph0) > 0.35 && vy < 0.6 && !sit ? 1 : 0; ph += dt * (glide ? 1.5 : 9 + Math.min(6, speed * 0.5) + Math.max(0, vy) * 2.5);
+    // Fornærmet liten vingeristing i ny og ne når den sitter
+    const f = Math.sin(ph), a = glide ? 0.12 + f * 0.05 : f * 0.75 + 0.12, ruf = sit * Math.max(0, Math.sin(t * 0.9 + ph0) - 0.93) * 14 * Math.sin(t * 38);
+    for (const [w, tip, s] of W) { w.visible = k < 0.6; w.position.set(s * 0.1, 0.25, -0.01); w.rotation.set(0, s * -1.2 * k, s * L(a, 0.3, k)); tip.position.x = 0.29; tip.rotation.z = glide ? -0.18 : Math.sin(ph - 0.9) * 0.6 * (1 - k); }
+    for (let i = 0; i < 2; i++) { const o = folds[i]!, s = i ? 1 : -1; o.visible = k >= 0.6; o.rotation.set(0.1, s * -0.12, s * (0.14 + Math.abs(ruf) * 0.7)); }
+    tilt = damp(tilt, Math.min(0.35, speed * 0.05), 4, dt); body.rotation.set((-0.25 + tilt * 0.9 + Math.max(-0.4, Math.min(0.4, vy * 0.12))) * (1 - k), 0, Math.sin(t * 1.3 + ph0) * 0.06 * (1 - k)); body.position.y = (glide ? 0 : -Math.cos(ph) * 0.04) * (1 - k);
+    // Hodet: rykkvise blikk, skakk nakke, og et støt fremover når den regner på avstanden til fisken din
+    if (t > next || next > t + 5) { next = t + 0.35 + Math.random() * 1.1; const stare = Math.random() < 0.6; hy = stare ? 0 : (Math.random() - 0.5) * 1.7; hx = stare ? 0.1 : (Math.random() - 0.5) * 0.4; hr = Math.random() < 0.5 ? 0 : (Math.random() - 0.5) * 1.1; th = Math.random() < 0.45 ? 1 : 0; }
+    yaw = damp(yaw, hy * k, 22, dt); pit = damp(pit, hx * k, 22, dt); rol = damp(rol, hr * k, 18, dt); thr = damp(thr, th * k, 20, dt); const bob = k * Math.sin(t * 7.5); hd.rotation.set(pit - thr * 0.12 + bob * 0.05, yaw, rol); hd.position.set(0, HP + bob * 0.012 + k * 0.012, HZ - thr * 0.055 - bob * 0.01);
+    b.position.y = L(-0.2, 0.012 + bob * 0.004, k); b.rotation.set(L(0.14, 0.1 + thr * 0.16, k), 0, 0); feet.position.set(0, L(-0.2, 0, k), L(0.16, 0.02, k)); feet.rotation.x = (1.25 + Math.sin(t * 7) * 0.15) * (1 - k);
+    const mad = Math.max(k * 0.85, thief ? 0.45 : 0); eyes.balls[0]!.scale.setScalar(0.05 * (1 + mad * 0.55)); eyes.balls[1]!.scale.setScalar(0.05 * (1 + mad * 0.28)); brows[0]!.visible = brows[1]!.visible = mad > 0.3; eyes.update(dt, t);
+  } };
+}
+
+/* ------------------------------------------------------------ forsyningskassa. Origo i vannlinja */
+const flagT = { value: 0 }, CR: V3[] = [[0.3, 0.36, 0.26], [0.32, 0.8, 0.27], [0.27, 1.3, 0.24], [0.36, 1.72, 0.2], [0.42, 1.98, 0.16]];
+const flagMesh = () => once('kasseflagg', () => {
+  const map = canvasTex(256, 168, (g, W, H) => { g.fillStyle = '#ff6a10'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff6df'; g.beginPath(); g.arc(W * 0.52, H * 0.5, H * 0.38, 0, TAU); g.fill(); g.fillStyle = '#17181d'; g.beginPath(); g.moveTo(W * 0.46, H * 0.2); g.lineTo(W * 0.58, H * 0.18); g.lineTo(W * 0.545, H * 0.58); g.lineTo(W * 0.495, H * 0.58); g.fill(); g.beginPath(); g.arc(W * 0.52, H * 0.72, H * 0.066, 0, TAU); g.fill(); });
+  const geo = new THREE.PlaneGeometry(0.98, 0.64, 16, 6); warp(geo, (v) => { v.x += 0.49; v.y *= 1 - v.x * 0.16; if (v.x > 0.95) v.x -= 0.07 * (0.5 + 0.5 * Math.cos(v.y * 29)); });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.18 });
+  m.onBeforeCompile = (s) => { s.uniforms.uT = flagT; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'float fx = position.x, fw = fx * 7.0 - uT * 8.5 + position.y * 2.0; vec3 objectNormal = normalize(vec3(-cos(fw) * .13 * fx * 7. - sin(fw) * .13, 0., 1.));').replace('#include <begin_vertex>', 'vec3 transformed = position; transformed.z += sin(fw) * .13 * fx; transformed.y -= fx * fx * .13 + sin(uT * 3.1 + fx * 4.) * .03 * fx;'); };
+  return { geo, m };
+});
+export function makeCrate(): ReturnType<Models['makeCrate']> {
+  const group = new THREE.Group(), bob = new THREE.Group(); bob.rotation.order = 'YXZ'; group.add(bob);
+  bob.add(bake('kasse', (b) => {
+    const T = ['#b98a55', '#a87845', '#c4996a', '#9c6d3e', '#b5834c'], r = (i: number) => { const q = Math.sin(i * 127.1) * 43758.5; return q - Math.floor(q); };
+    b.add(box(0.86, 0.72, 0.78, 0), 'matte', '#120d0a', { p: [0, 0.0, 0] }); let n = 0;
+    const plank = (w: number, h: number, d: number, p: V3, rot: V3, g: 'x' | 'y' | 'z') => { n++; b.add(lump(box(w, h, d, 0.018, 3), 0.014, 9, n), 'wood', T[n % 5]!, { p: [p[0] + (r(n) - 0.5) * 0.02, p[1], p[2] + (r(n + 40) - 0.5) * 0.02], r: [rot[0] + (r(n + 9) - 0.5) * 0.03, rot[1], rot[2] + (r(n + 5) - 0.5) * 0.05] }, { grain: g, paint: (_x, y, _z, c) => { if (y < 0.08) c.multiplyScalar(0.62); if (y < -0.02) c.lerp(new THREE.Color('#3f5a2c'), 0.55); } }); };
+    for (let i = 0; i < 4; i++) { const y = -0.29 + i * 0.198; for (const s of [-1, 1]) { plank(0.98, 0.18, 0.055, [0, y, s * 0.43], [0, 0, 0], 'x'); plank(0.055, 0.18, 0.86, [s * 0.47, y, 0], [0, 0, 0], 'z'); } }
+    for (let i = 0; i < 4; i++) if (i !== 1) plank(0.23, 0.05, 0.98, [-0.375 + i * 0.25, 0.405, 0], [0, 0, 0], 'z'); plank(0.22, 0.05, 1.0, [-0.13, 0.47, 0.05], [0.14, 0.05, 0.05], 'z');
+    for (const x of [-1, 1]) for (const z of [-1, 1]) b.add(lump(box(0.1, 0.86, 0.1, 0.02, 2), 0.01, 8, x + z * 3), 'wood', '#8d6136', { p: [x * 0.48, 0.01, z * 0.44] }, { grain: 'y' });
+    for (const [x, z] of [[-0.4, -0.465], [0.4, -0.465], [-0.4, 0.465], [0.4, 0.465]] as const) for (const y of [0.1, 0.3]) b.add(sph(0.016, 8, 6), 'metal', '#5c666d', { p: [x, y, z] });
+    // tau rundt magen og over lokket, med en knute ingen har lært
+    const R = '#e0c48a', lp: V3[] = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.max(Math.abs(c) / 0.53, Math.abs(s) / 0.5); lp.push([c * q, 0.17 + Math.sin(a * 3) * 0.022, s * q]); } b.add(tube(lp, 0.026, 120, 8), 'matte', R, {}, { paint: (x, y, z, c) => { if (Math.sin((x - z + y) * 90) > 0.3) c.multiplyScalar(0.72); } });
+    b.add(tube([[0.3, 0.17, -0.5], [0.3, 0.41, -0.5], [0.29, 0.46, -0.42], [0.31, 0.45, 0.1], [0.29, 0.455, 0.42], [0.3, 0.4, 0.5], [0.3, 0.17, 0.5]], 0.024, 60, 8), 'matte', R, {}, { paint: (_x, y, z, c) => { if (Math.sin((z + y) * 90) > 0.3) c.multiplyScalar(0.72); } });
+    b.add(lump(sph(0.062, 14, 10), 0.02, 30), 'matte', R, { p: [0.3, 0.19, -0.51] }); for (const s of [-1, 1]) b.add(tube([[0.3, 0.17, -0.52], [0.3 + s * 0.07, 0.1, -0.55], [0.3 + s * 0.1, -0.03, -0.53]], 0.017, 14, 6), 'matte', R);
+    for (const [x, z, c] of [[-0.56, 0.16, '#ff7a1c'], [-0.57, -0.2, '#f6f3ea'], [0.57, 0.05, '#ff7a1c']] as const) b.add(lump(sph(0.105, 18, 14), 0.008, 12), 'gloss', c, { p: [x, 0.07, z], s: [1, 1.15, 1] });
+    // stang, gaffateip og lampefot
+    b.add(tube(CR, 0.026, 40, 10), 'wood', '#d8b27a', {}, { grain: 'y' }); for (const y of [0.5, 0.84]) b.add(cyl(0.036, 0.036, 0.07, 12), 'metal', '#b4bdc2', { p: [y < 0.6 ? 0.308 : 0.32, y, y < 0.6 ? 0.264 : 0.27] }); b.add(cyl(0.05, 0.036, 0.05, 14), 'metal', '#5c666d', { p: [0.424, 1.99, 0.158] });
+  }));
+  const st = { fg: '#1c1410', wobble: 0.5, font: '900 {}px "Stencil", "Arial Black", sans-serif' };
+  bob.add(put(sign(['IKKE ÅPNE'], 0.72, 0.17, st), [-0.06, 0.295, -0.472], [0, Math.PI, 0]), put(sign(['IKKE ÅPNE'], 0.8, 0.17, st), [0.0, 0.295, 0.472]), put(sign(['PRØV'], 0.62, 0.17, st), [0.512, 0.295, 0], [0, Math.PI / 2, 0]), put(sign(['PRØV DA'], 0.66, 0.16, st), [-0.512, 0.295, 0], [0, -Math.PI / 2, 0]));
+  // Noe der inne følger med
+  const eyes = new Eyes([{ r: 0.05, p: [-0.185, 0.405, -0.415], pitch: 0.5, lid: '#2f6b4a', lidRest: 0.3 }, { r: 0.041, p: [-0.085, 0.4, -0.42], pitch: 0.5, lid: '#2f6b4a', lidRest: 0.3 }]); bob.add(eyes.group);
+  const F = flagMesh(), flag = put(new THREE.Mesh(F.geo, F.m), [0.352, 1.6, 0.2], [0, -0.55, -0.08]); flag.castShadow = true; flag.frustumCulled = false; bob.add(flag);
+  // Ingen ekte lyskilde: nye PointLights midt i spillet får alle materialer til å kompilere på nytt
+  const bulb = new THREE.MeshBasicMaterial({ color: '#ff5a2a' }), bm = put(new THREE.Mesh(once('kasse:pære', () => sph(0.062, 16, 12)), bulb), [0.424, 2.055, 0.158]), h = put(halo('#ff7a3a', 4.2), [0.424, 2.055, 0.158]), h2 = put(halo('#ffc890', 0.7), [0.424, 2.055, 0.158]); bob.add(bm, h, h2); const off = Math.random() * 20, c0 = new THREE.Color('#ff5a2a'); let on = 0;
+  return { group, update(dt, t) {
+    flagT.value = t; t += off; bob.rotation.set(Math.sin(t * 1.15) * 0.1 + Math.sin(t * 2.3) * 0.03, Math.sin(t * 0.33) * 0.16, 0.09 + Math.sin(t * 0.93 + 1) * 0.11); bob.position.y = Math.sin(t * 1.5) * 0.045;
+    const u = (t * 0.75) % 1; on = damp(on, u < 0.16 || (u > 0.27 && u < 0.43) ? 1 : 0, 26, dt); bulb.color.copy(c0).multiplyScalar(0.45 + on * 1.7); h.material.opacity = 0.02 + on * 0.6; h2.material.opacity = on * 0.8; eyes.lid = Math.sin(t * 0.5) > 0.75 ? 0.9 : 0; eyes.lookX = Math.sin(t * 0.7); eyes.update(dt, t);
   } };
 }
 

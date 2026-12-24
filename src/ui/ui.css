@@ -200,3 +200,6 @@ html { font-size: clamp(11.2px, min(1vw, 1.7778vh), 60px); }
 .grepet :is(.lapper, .skilt, .boks-plass, .midtord, .mini, .belte, .sikte, .oppdrag) { opacity: 0; animation: none; }
 .grepet .tips { font-size: 1.5em; margin-bottom: 4rem; } .grepet .tips p { transform: scale(1.5); animation: skjelv .08s linear infinite alternate; }
 .fyr { top: 2.5rem; } .havnavstand { top: 4.9rem; } .kompass { clip-path: inset(-1rem 0 -6rem 0); z-index: 1; }
+.felt { position: absolute; left: 50%; top: 6.6rem; transform: translateX(-50%); padding: .3rem .9rem .22rem; font: 1.2rem/1 var(--preg); letter-spacing: .05em; color: #fff; background: #12664fdd; white-space: nowrap; } .felt.dødt { background: #0b1c21cc; color: #b9d2d6; }
+.kamp.varsel { animation: skjelv .07s linear infinite alternate; } .kamp.varsel .ord { font-size: 2.9rem; color: #ffd02e; }
+.lapper { top: 9.4rem; } .kantret.tapt .stang { display: none; }

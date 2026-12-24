@@ -13,6 +13,8 @@ export function mix(a: Snapshot, b: Snapshot, k: number): Snapshot {
     ln: b.ln.map((l) => { const o = a.ln.find((x) => x.pid === l.pid); return o && o.s === l.s ? { ...l, p: lerp3(o.p, l.p, k), tension: lerp(o.tension, l.tension, k), power: lerp(o.power, l.power, k), dist: lerp(o.dist, l.dist, k) } : l; }),
     it: b.it.map((i) => { const o = a.it.find((x) => x.id === i.id); return o && o.frame === i.frame && o.by === i.by ? { ...i, p: lerp3(o.p, i.p, k), yaw: lerpA(o.yaw, i.yaw, k), roll: lerp(o.roll, i.roll, k) } : i; }),
     dr: b.dr && a.dr && a.dr.frame === b.dr.frame ? { ...b.dr, p: lerp3(a.dr.p, b.dr.p, k), yaw: lerpA(a.dr.yaw, b.dr.yaw, k), reveal: lerp(a.dr.reveal, b.dr.reveal, k) } : b.dr,
+    rw: b.rw && a.rw ? { ...b.rw, d: lerp(a.rw.d, b.rw.d, k) } : b.rw, ka: b.ka && a.ka ? lerp3(a.ka, b.ka, k) : b.ka,
+    tv: b.tv && a.tv && a.tv.st !== 'sitter' === (b.tv.st !== 'sitter') ? { ...b.tv, p: lerp3(a.tv.p, b.tv.p, k), yaw: lerpA(a.tv.yaw, b.tv.yaw, k) } : b.tv,
   };
 }
 /** Klientens klokke går litt bak verten, og hele verden (bølger, båt, fisk) tegnes for samme tidspunkt. */

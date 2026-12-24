@@ -66,7 +66,7 @@ window.addEventListener('resize', () => stage.resize());
 function onEvent(e: GameEvent, s: Snapshot) {
   stage.event(e, s); ui.event(e, lp!.me); audio.event(e, lp!.me, stage.eyeW, lp!.body.yaw + (lp!.body.mode === 'dekk' ? qheading(s.boat.q) : 0));
   if (e.k === 'catch' && e.pid === lp!.me && e.fish) { const l = (meta.lexicon[e.fish] ??= { n: 0, maxKg: 0, muts: [] }); l.n++; l.maxKg = Math.max(l.maxKg, e.kg); if (e.mut && !l.muts.includes(e.mut)) l.muts.push(e.mut); saveMeta(meta); }
-  if (e.k === 'hurt' && e.pid === lp!.me) lp!.shake = Math.min(1, lp!.shake + 0.4); if (e.k === 'boom') lp!.shake = 1; if (e.k === 'thunder') lp!.shake = Math.max(lp!.shake, 0.25);
+  if (e.k === 'hurt' && e.pid === lp!.me) lp!.shake = Math.min(1, lp!.shake + 0.4); if (e.k === 'boom') lp!.shake = 1; if (e.k === 'brott' && e.what === 'treff') lp!.shake = 0.5 + 0.5 * Math.abs(e.side); if (e.k === 'thunder') lp!.shake = Math.max(lp!.shake, 0.25);
 }
 let last = performance.now();
 function loop(now: number) {
@@ -95,9 +95,13 @@ function step(dt: number) {
   acts = running() ? actions(lp, s, g, stage.look, stage.eyeW, canDock) : []; if (holdE) { holdT -= dt; const a = acts.find((x) => x.key === 'E' && x.hold); if (!a) holdE = false; else if (holdT <= 0) { holdT = 0.14; session.cmd(a.cmd); } }
   const yawW = b.yaw + (b.mode === 'dekk' ? qheading(s.boat.q) : 0), at = stage.eyeW, brg = Math.atan2(-(0 - at[0]), -(0 - at[2])), earU = at[1] < stage.water(at[0], at[2], s) - 0.05;
   let kg = 0; for (const i of s.it) if (i.frame === 'b') kg += i.kg; for (const p of s.pl) if (p.mode === 'dekk') kg += 70;
-  if (mode === 'spill') ui.hud({ me: lp.me, s, g, pl: { ...(me ?? s.pl[0]!), tool: lp.tool }, line, draug: s.dr, prompt: acts.map((a) => ({ key: a.key, text: a.text })), mission: session.mission, carryText: carryText(carry), carryKr: carry?.value ?? 0, heading: -yawW, harborBearing: wrapAngle(yawW - brg), harborDist: Math.hypot(at[0], at[2]), sonar: helm ? g.spots.map((x) => ({ a: wrapAngle(qheading(s.boat.q) - Math.atan2(-(x.p[0] - s.boat.p[0]), -(x.p[2] - s.boat.p[2]))), d: Math.hypot(x.p[0] - s.boat.p[0], x.p[2] - s.boat.p[2]), kind: x.kind })) : null, weight: kg, ping: session.ping, canDock, locked: locked() || !running() });
+  if (mode === 'spill') ui.hud({ me: lp.me, s, g, pl: { ...(me ?? s.pl[0]!), tool: lp.tool }, line, draug: s.dr, prompt: acts.map((a) => ({ key: a.key, text: a.text })), mission: session.mission, carryText: carryText(carry), carryKr: carry?.value ?? 0, heading: -yawW, harborBearing: wrapAngle(yawW - brg), harborDist: Math.hypot(at[0], at[2]), sonar: helm ? g.spots.map((x) => ({ a: wrapAngle(qheading(s.boat.q) - Math.atan2(-(x.p[0] - s.boat.p[0]), -(x.p[2] - s.boat.p[2]))), d: Math.hypot(x.p[0] - s.boat.p[0], x.p[2] - s.boat.p[2]), kind: x.kind })) : null, field: running() && !!g.departed && speed < 3 && b.mode === 'dekk' ? fieldText(g, s) : null, weight: kg, ping: session.ping, canDock, locked: locked() || !running() });
   for (const e of session.events.splice(0)) onEvent(e, s);
   audio.update({ s, g, me: lp.me, ear: at, earYaw: yawW, line, reeling: lp.use, underwater: earU, menu: mode !== 'spill' }, dt);
+}
+function fieldText(g: { spots: { p: number[]; r: number; rich: number; kind: string }[] }, s: Snapshot) {
+  const f = g.spots.find((x) => Math.hypot(x.p[0]! - s.boat.p[0], x.p[2]! - s.boat.p[2]) < x.r + 6); if (!f) return 'Dødt vann. Finn måker';
+  return (f.kind === 'vrak' ? 'Vrak' : 'Fiskefelt') + (f.rich > 0.75 ? '. Det koker' : f.rich > 0.45 ? '. God fangst' : '. Snart tomt');
 }
 const backdropState = backdrop.state(); go('meny');
 const hash = cleanCode(location.hash.slice(1)); if (hash.length === 5) { ui.screen('meny', { text: hash }); }

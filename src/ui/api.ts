@@ -18,6 +18,7 @@ export interface HudData {
   heading: number;                                // kompass, radianer
   harborBearing: number; harborDist: number;      // relativt til blikkretning
   sonar: { a: number; d: number; kind: 'fisk' | 'vrak' }[] | null; // bare rormannen får ekkolodd
+  field?: string | null;                          // om det er fisk her båten ligger
   weight: number; ping: number; canDock: boolean; locked: boolean; // locked: pekerlås aktiv
 }
 export type Screen = 'meny' | 'kobler' | 'lobby' | 'spill';

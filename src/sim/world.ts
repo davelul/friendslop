@@ -1,3 +1,4 @@
+import { type Rogue, type Sea } from './waves';
 import { Boat, type Load, type Pull } from './boat';
 import { halfWidth, insideHull } from './boats';
 import {
@@ -13,12 +14,13 @@ import type {
 import { makeWaves, waterHeight, waterNormal, type Wave } from './waves';
 
 export const DT = 1 / 60;
+const STIFF = 2, warnT = (l: { fish: FishDef | null }) => 0.5 - 0.24 * (l.fish?.fight ?? 0); // store slåsskjemper varsler kortere
 const DAY = 240, EVE = 55, NIGHT = 210, PLAYER_KG = 70, MAX_ITEMS = 36;
 const zeroStats = (): PStats => ({ fish: 0, kr: 0, overboard: 0, pushed: 0, slaps: 0, lost: 0, bails: 0, snapped: 0, deaths: 0, stolen: 0, honks: 0, hurt: 0 });
 
 interface Line {
   s: LineState; power: number; dir: number; p: Vec3; v: Vec3; wait: number; win: number;
-  fish: FishDef | null; loot: LootId | null; mut: Mutation | null; kg: number; stam: number; surge: number; next: number; ten: number; slack: number; d: number; ang: number; land: number; spot: Spot | null; age: number;
+  fish: FishDef | null; loot: LootId | null; mut: Mutation | null; kg: number; stam: number; surge: number; next: number; ten: number; slack: number; d: number; ang: number; land: number; spot: Spot | null; age: number; jig: number; sAge: number;
 }
 interface Item extends Omit<ItemSnap, 'by'> { by: Pid | -1; v: Vec3; r: number; flop: number; age: number; catcher: string; hot: number; hitT: number; night: boolean; bite: number; thrower: Pid | -1; slip: number }
 interface P {
@@ -34,7 +36,7 @@ export class World {
   phase: Phase = 'lobby'; phaseEnd = 0; private phaseLen = 1; region = 0; leg = 0; overtime = 0; cash = 0; earned = 0; caught = 0; lives = 0;
   route: RouteId = 'fiskefelt'; up: Partial<Record<UpgradeId, number>> = {}; spots: Spot[] = []; harbor: HarborState | null = null; awards: Award[] = [];
   best: { title: string; kr: number } | null = null; mystery: 'gull' | 'draug' | 'miner' | null = null; allDeadT = 0; bait = 0; extraLives = 0;
-  private id = 1; private v = 1; private sunk = 0; private rightN = 0; private stallT = 60; private gullRight = 0; private draugT = 1e9; private thunderT = 20; private winchT = 0; private voteT = 0; private spotId = 1; departed = false;
+  private id = 1; private v = 1; private sunk = 0; private rightN = 0; private evT = 40; private lastEv = ''; private rogue: Rogue | null = null; private thief: { p: Vec3; yaw: number; st: 'kommer' | 'sitter' | 'flyr'; t: number; item: number; fish?: FishDef['id'] } | null = null; private crate: Vec3 | null = null; private crateT = 25; private crates = 0; private stim = 0; private leakT = 0; private unionN = 0; private taxed = 0; private nightStep = 0; private stallT = 60; private gullRight = 0; private draugT = 1e9; private thunderT = 20; private winchT = 0; private voteT = 0; private spotId = 1; departed = false;
   constructor(seed: number, public solo = false) {
     this.seed = seed; this.rng = new Rng(seed); this.waves = makeWaves(seed); this.boat = new Boat('jolle');
   }
@@ -88,9 +90,9 @@ export class World {
     const by = this.t - p.pushT < 3 ? this.players.get(p.lastPush) : null;
     if (by && by !== p) { by.info.stats.pushed++; this.progress(by, 'dytt'); this.toast(`${by.info.name} sendte ${p.info.name} på bading`, 'rar'); }
     else if (p.down <= 0 && !this.boat.capsized) this.progress(p, 'tisse');
-    this.union(p); this.dirty = true;
+    if (by || p.down > 0) this.union(p); this.dirty = true;
   }
-  private union(p: P) { const n = this.lvl('fagforening'); if (n && this.running && this.t - p.hurtT > 1.5) { p.hurtT = this.t; this.money(40 * n, 'Skademelding godkjent'); } }
+  private union(p: P) { const n = this.lvl('fagforening'); if (n && this.running && this.t - p.hurtT > 1.5) { p.hurtT = this.t; if (++this.unionN <= 6) this.money(40 * n, 'Skademelding godkjent'); else if (this.unionN === 7) this.toast('Fagforeninga har sluttet å ta telefonen i dag', 'ille'); } }
   wpos(p: P): Vec3 { return p.mode === 'dekk' ? this.boat.toWorld(p.p) : p.p; }
   private wyaw(p: P) { return p.yaw + (p.mode === 'dekk' ? this.boat.heading : 0); }
   private eye(p: P): Vec3 { return p.mode === 'dekk' ? this.boat.toWorld(add(p.p, [0, 1.35, 0])) : add(p.p, [0, 1.35, 0]); }
@@ -108,15 +110,16 @@ export class World {
     if (c.k === 'buy') { if (!c.s || c.s === this.leg + (this.harbor?.stage ?? '')) this.buy(c.id); return; }
     if (!this.running) return;
     if (p.mode === 'maake') { this.gullCmd(p, c); return; }
-    if (c.k === 'honk') { if (this.t - p.honkT > 0.35) { p.honkT = this.t; p.info.stats.honks++; this.progress(p, 'tut'); this.emit({ k: 'honk', pid, p: this.wpos(p) }); this.draugT -= 1.5; } return; }
+    if (c.k === 'honk') { if (this.t - p.honkT > 0.35) { p.honkT = this.t; p.info.stats.honks++; this.progress(p, 'tut'); this.emit({ k: 'honk', pid, p: this.wpos(p) }); if (this.thief && this.thief.st !== 'flyr' && dist(this.thief.p, this.wpos(p)) < 16) this.shoo(); this.draugT -= 1.5; } return; }
     if (this.draug?.st === 'grep' && this.draug.victim === pid && c.k === 'swing') { if (this.t - p.swingT > 0.09) { p.swingT = this.t; this.draug.free += 0.11; if (this.draug.free >= 1) { this.toast(`${p.info.name} vred seg løs`, 'bra'); this.hitDraug(1, [Math.sin(p.yaw) * -1, 0, Math.cos(p.yaw) * -1], p); } } return; }
     if (p.down > 0) return;
+    if (c.k === 'kasse') { this.openCrate(p); return; }
     if (p.mode === 'uti') {
       if (c.k === 'climb') this.climb(p); else if (c.k === 'right') this.rightBoat(p); return;
     }
     switch (c.k) {
       case 'swing': this.swing(p); break;
-      case 'drop': { const it = this.carried(p); if (it) this.dropItem(p, it, [0, 0.5, 0]); break; }
+      case 'drop': { if (p.line && p.line.s === 'venter') { p.line = null; p.cast = false; break; } const it = this.carried(p); if (it) this.dropItem(p, it, [0, 0.5, 0]); break; }
       case 'throw': this.throwItem(p); break;
       case 'pick': this.pick(p, c.item); break;
       case 'motor': this.motor(p); break;
@@ -223,6 +226,7 @@ export class World {
       else if (friend) { this.push(friend, add(scale(f, 1.6), [0, 0.6, 0]), 0.2, p.info.id); this.emit({ k: 'hit', p: this.wpos(friend), by: p.info.id, what: 'spiller' }); }
       return;
     }
+    if (this.thief?.st === 'sitter' && dist(this.thief.p, this.wpos(p)) < 2.4) { this.emit({ k: 'hit', p: this.thief.p, by: p.info.id, what: 'fisk' }); this.shoo(); this.money(25, 'Fjærpant'); return; }
     const land = this.nearLanding(p); if (land) { this.gaff(land, 0.36); this.emit({ k: 'hit', p: land.p, by: p.info.id, what: 'fisk' }); return; }
     if (this.draug && this.draug.frame === 'b' && front(this.draug.p, 1.7)) { this.hitDraug(1, f, p); return; }
     const o = this.alive.find((o) => o !== p && o.mode === 'dekk' && front(o.p, 1.45));
@@ -267,11 +271,12 @@ export class World {
     let kg = lerp(fish.kg[0], fish.kg[1], Math.pow(r.next(), 1.7)); if (mut) kg *= MUTATIONS[mut].kg;
     return { fish, loot: null, mut, kg: Math.round(kg * 10) / 10 };
   }
+  get nightMul() { return 2 + 0.5 * this.nightStep + 0.6 * this.lvl('maneskinn'); }
   private priceOf(f: FishDef, kg: number, m: Mutation | null) {
-    const night = this.phase === 'natt' ? 2 + 0.6 * this.lvl('maneskinn') : 1, route = this.route === 'storm' ? 1.5 : 1;
+    const night = this.phase === 'natt' ? this.nightMul : 1, route = this.route === 'storm' ? 1.5 : 1;
     return Math.max(5, Math.round((8 + Math.pow(kg, 0.92) * f.price) * (m ? MUTATIONS[m].value : 1) * night * route * (1 + this.region * 0.12)));
   }
-  private spawnCatch(c: { fish: FishDef | null; loot: LootId | null; mut: Mutation | null; kg: number }, p: P, at: Vec3): Item {
+  spawnCatch(c: { fish: FishDef | null; loot: LootId | null; mut: Mutation | null; kg: number }, p: P, at: Vec3): Item {
     const night = this.phase === 'natt', loot = c.loot;
     const value = c.fish ? this.priceOf(c.fish, c.kg, c.mut) : loot === 'vrakgods' ? Math.round(this.rng.range(60, 260) * (1 + this.region * 0.6)) : 0;
     const it: Item = {
@@ -293,7 +298,7 @@ export class World {
     let l = p.line; const tip = this.rodTip(p);
     if (!l) {
       if (edge) p.cast = true; if (!p.use) p.cast = false; if (!p.cast) return;
-      p.line = l = { s: 'lader', power: 0, dir: 1, p: tip, v: [0, 0, 0], wait: 0, win: 0, fish: null, loot: null, mut: null, kg: 0, stam: 1, surge: 0, next: 0, ten: 0, slack: 0, d: 0, ang: 0, land: 0, spot: null, age: 0 };
+      p.line = l = { s: 'lader', power: 0, dir: 1, p: tip, v: [0, 0, 0], wait: 0, win: 0, fish: null, loot: null, mut: null, kg: 0, stam: 1, surge: 0, next: 0, ten: 0, slack: 0, d: 0, ang: 0, land: 0, spot: null, age: 0, jig: 0, sAge: 0 };
     }
     l.age += dt; if (l.s !== 'kamp') l.d = dist(tip, l.p);
     if (l.s === 'lader') {
@@ -311,11 +316,12 @@ export class World {
       else if (l.age > 5) p.line = null; return;
     }
     if (l.s === 'venter' || l.s === 'napp') {
-      l.p[1] = wy; if (l.d > 48 || (edge && l.s === 'venter')) { p.line = null; p.cast = false; return; }
+      l.p[1] = wy; if (l.d > 48) { p.line = null; p.cast = false; return; }
+      if (edge && l.s === 'venter') { const early = this.t - l.jig < 0.55; l.jig = this.t; l.wait += early ? 0.8 : -1.2; this.emit({ k: 'splash', p: l.p, big: early ? 0.3 : 0.12 }); if (l.wait <= 0) l.wait = 0.25; return; } // rykk lokker, hamring skremmer
       // Snøret følger etter når båten driver
       if (l.d > 24) { const d = norm(sub(tip, l.p)); l.p[0] += d[0] * dt * 3; l.p[2] += d[2] * dt * 3; }
       if (l.s === 'venter') {
-        l.wait -= dt * (this.boat.speed > 2.5 ? 0.25 : 1);
+        l.wait -= dt * (this.boat.speed > 2.5 ? 0.25 : 1) * (this.stim > 0 ? 3.5 : 1);
         if (l.wait <= 0) { l.s = 'napp'; l.win = 1.15; Object.assign(l, this.roll(l.spot)); this.emit({ k: 'bite', pid: p.info.id }); this.emit({ k: 'splash', p: l.p, big: 0.3 }); }
         return;
       }
@@ -328,19 +334,21 @@ export class World {
     }
     // Kamp
     const f = l.fish, fight = f ? f.fight : 0.15, size = clamp(l.kg / 60, 0, 1), big = l.kg >= BIG_FISH_KG && !!f, tough = 1 + 0.5 * this.lvl('staltrad'), reel = 1 + 0.5 * this.lvl('turbosveiv');
-    l.next -= dt; if (l.surge > 0) l.surge -= dt; else if (l.next <= 0) { l.surge = r.range(0.5, 0.8 + fight); l.next = r.range(1.6, 3.6) - fight; if (l.stam < 0.2) l.surge *= 0.4; }
-    const sur = l.surge > 0, pull = fight * (sur ? 1 : 0.35) * (0.35 + 0.65 * l.stam);
+    if (l.surge > 0) { l.surge -= dt; l.sAge += dt; }
+    else { const was = l.next; l.next -= dt; if (was > warnT(l) && l.next <= warnT(l)) this.emit({ k: 'splash', p: [l.p[0], wy, l.p[2]], big: 0.5 + size }); if (l.next <= 0) { l.surge = r.range(0.55, 0.85 + fight * 0.8); l.sAge = 0; l.next = r.range(1.7, 3.4) - fight * 0.5; if (l.stam < 0.2) l.surge *= 0.6; } }
+    const sur = l.surge > 0, bite = 0.3 + 0.7 * fight, pull = (sur ? bite : fight * 0.35) * (0.35 + 0.65 * l.stam);
     const heave = (big ? 60 + l.kg * 2.4 : l.kg * 5) * (sur ? 1.5 : 0.6) * (0.5 + 0.5 * l.stam) * (1 + 0.15 * this.lvl('staltrad'));
     const out = norm(sub(l.p, tip)); this.pulls.push({ at: add(p.p, [0, 0.45, 0]), f: [out[0] * heave * 1.6, -Math.min(900, heave * 2.1), out[2] * heave * 1.6] });
     if (l.land > 0) { // storfisken ligger ved ripa
+      if (l.land >= 1) { this.landFish(p, l); return; }
       l.d = 1.6; l.ten = 0.35 + (sur ? 0.2 : 0); l.land = Math.max(0.01, l.land - dt * 0.03);
       const loc = this.boat.toLocal(l.p), hw = halfWidth(this.boat.def, p.p[2]) + 0.5; const side = Math.sign(loc[0]) || 1; const want = this.boat.toWorld([side * hw, 0, p.p[2]]);
       l.p = [lerp(l.p[0], want[0], 1 - Math.exp(-5 * dt)), wy - 0.05, lerp(l.p[2], want[2], 1 - Math.exp(-5 * dt))];
       if (sur && r.chance(dt * 2)) this.emit({ k: 'splash', p: l.p, big: 1.2 });
-      if (l.land >= 1) this.landFish(p, l); return;
+      return;
     }
     if (p.use) {
-      l.ten += ((0.1 + pull * 1.15 + size * 0.05) / tough) * dt * (1 + 0.12 * this.lvl('turbosveiv')) * (sur ? 1.5 : 1); if (!sur) l.ten -= 0.17 * dt * (1 - fight * 0.6);
+      const g = sur ? (0.5 + 0.85 * bite * (0.55 + 0.45 * l.stam)) * Math.min(1, l.sAge / 0.35) : 0.09 + 0.1 * fight + 0.04 * size; l.ten += (g / tough) * dt * (1 + 0.12 * this.lvl('turbosveiv')); if (!sur) l.ten -= 0.17 * dt * (1 - fight * 0.5);
       l.d -= (sur ? 0.35 : 3.4) * reel * (1 - pull * 0.7) * dt; l.stam = Math.max(0, l.stam - (0.42 / (1 + l.kg * 0.035)) * reel * dt); l.slack = 0;
     } else {
       l.ten -= 0.62 * dt; l.d += pull * (sur ? 3.4 : 1.1) * dt; if (l.ten <= 0.02) l.slack += dt * (sur ? 0 : 1);
@@ -441,7 +449,7 @@ export class World {
     if (d.reveal < 1) { d.reveal = 1; this.emit({ k: 'draug', what: 'avslort' }); }
     if (d.st === 'grep') { const v = this.players.get(d.victim); if (v) this.order(v, { down: 0.2 }); } d.st = 'jakt'; d.t = 0;
     d.p = add(d.p, scale(f, 0.5)); pushOutBoxes(this.boat.def, d.p, 0.25);
-    if (d.hp <= 0) { this.emit({ k: 'draug', what: 'borte' }); this.emit({ k: 'splash', p: at, big: 3 }); this.money(150 + 100 * this.region, 'Draugpant'); this.draug = null; this.draugT = this.rng.range(60, 110); }
+    if (d.hp <= 0) { this.emit({ k: 'draug', what: 'borte' }); this.emit({ k: 'splash', p: at, big: 3 }); this.money(150 + 100 * this.region, 'Draugpant'); this.draug = null; this.draugT = this.rng.range(60, 110) * (1 - 0.12 * this.nightStep); }
   }
   private stepDraug(dt: number) {
     if (this.phase !== 'natt' && this.mystery !== 'draug') { if (this.draug) { this.draug = null; this.emit({ k: 'draug', what: 'borte' }); } return; }
@@ -456,7 +464,7 @@ export class World {
     if (d.st === 'svommer' || d.st === 'flykt') {
       const to = sub(b.p, d.p), l = Math.hypot(to[0], to[2]), s = d.st === 'flykt' ? -4 : Math.max(2.4, Math.min(9, b.speed + 1.2));
       d.p[0] += (to[0] / l) * s * dt; d.p[2] += (to[2] / l) * s * dt; d.p[1] = waterHeight(this.waves, d.p[0], d.p[2], this.t, this.sea) - (d.st === 'flykt' ? 1.1 + d.t : 1.05); d.yaw = Math.atan2(-to[0], -to[2]);
-      if (d.st === 'flykt') { if (d.t > 3) { this.draug = null; this.draugT = r.range(45, 90); this.emit({ k: 'draug', what: 'borte' }); } return; }
+      if (d.st === 'flykt') { if (d.t > 3) { this.draug = null; this.draugT = r.range(45, 90) * (1 - 0.12 * this.nightStep); this.emit({ k: 'draug', what: 'borte' }); } return; }
       const loc = b.toLocal(d.p); if (insideHull(def, loc[0], loc[2], -0.7) && !b.capsized) { d.p = boardingPoint(def, loc); d.frame = 'b'; d.st = 'ombord'; d.t = 0; d.goal = d.p; this.emit({ k: 'splash', p: b.toWorld(d.p), big: 0.6 }); } return;
     }
     d.p[1] = floorAt(def, d.p[0], d.p[2], d.p[1] + 0.3);
@@ -474,7 +482,7 @@ export class World {
     }
     if (d.st === 'grep') {
       const v = this.players.get(d.victim); if (!v || v.mode !== 'dekk') { d.st = 'jakt'; d.t = 0; return; }
-      if (d.t > 2.2) { const side = Math.sign(v.p[0] || r.range(-1, 1)); v.lastPush = -1; this.hurt(v, 32, [side * 6.5, 4.6, 0], 0.8, -1); d.st = 'flykt'; d.t = 0; d.p = b.toWorld([side * (halfWidth(def, d.p[2]) + 0.6), 0, d.p[2]]); d.frame = 'w'; const loot = this.items.find((i) => i.by < 0 && i.frame === 'b' && i.kind === 'fisk'); if (loot) { this.items = this.items.filter((i) => i !== loot); this.toast('Draugen tok med seg en fisk på vei ut', 'ille'); } }
+      if (d.t > 2.2) { const side = Math.sign(v.p[0] || r.range(-1, 1)); v.lastPush = -1; this.hurt(v, 38 + 6 * this.nightStep, [side * 6.5, 4.6, 0], 0.8, -1); d.st = 'flykt'; d.t = 0; d.p = b.toWorld([side * (halfWidth(def, d.p[2]) + 0.6), 0, d.p[2]]); d.frame = 'w'; const loot = this.items.find((i) => i.by < 0 && i.frame === 'b' && i.kind === 'fisk'); if (loot) { this.items = this.items.filter((i) => i !== loot); this.toast('Draugen tok med seg en fisk på vei ut', 'ille'); } }
     }
   }
 
@@ -483,9 +491,9 @@ export class World {
     this.region = 0; this.leg = 0; this.overtime = 0; this.cash = 0; this.earned = 0; this.caught = 0; this.up = {}; this.route = 'fiskefelt'; this.awards = []; this.best = null; this.bait = 0; this.extraLives = 0; this.harbor = null; this.mystery = null;
     this.boat = new Boat('jolle'); for (const p of [...this.players.values()]) if (!p.info.online) this.players.delete(p.info.id); else p.info.stats = zeroStats(); this.startLeg();
   }
-  get quota() { const o = this.overtime; return Math.round((REGIONS[Math.min(2, this.region)]!.quota * (1 + 0.45 * (this.crewN - 1)) * Math.pow(1.55, o)) / 10) * 10; }
+  get quota() { const o = this.overtime; return Math.round((REGIONS[Math.min(2, this.region)]!.quota * (1 + 0.45 * (this.crewN - 1)) * Math.pow(1.55, o) + this.taxed) / 10) * 10; }
   startLeg() {
-    this.leg++; this.items = []; this.hold = []; this.draug = null; this.harbor = null; this.departed = false; this.sunk = 0; this.winchT = 0; this.allDeadT = 0; this.rightN = 0;
+    this.leg++; this.taxed = Math.min(this.cash * 0.6, REGIONS[Math.min(2, this.region)]!.quota * (1 + 0.45 * (this.crewN - 1)) * 0.8); /* inkassoen har sett kassa */ this.evT = 38; this.lastEv = ''; this.setRogue(null); this.thief = null; this.crate = null; this.crateT = 22; this.crates = 0; this.stim = this.leakT = this.unionN = this.nightStep = 0; this.items = []; this.hold = []; this.draug = null; this.harbor = null; this.departed = false; this.sunk = 0; this.winchT = 0; this.allDeadT = 0; this.rightN = 0;
     this.lives = (this.solo || this.crewN === 1 ? 2 : 1) + this.extraLives; this.extraLives = 0;
     this.mystery = this.route === 'mysterium' ? this.rng.pick(['gull', 'draug', 'miner'] as const) : null;
     this.boat.reset([0, 0, 0], 0); this.spots = []; const n = 5; for (let i = 0; i < n; i++) this.addSpot(i);
@@ -507,7 +515,7 @@ export class World {
     const bonus: HarborState['bonus'] = []; if (reason === 'kai' && this.phase === 'natt') bonus.push({ text: 'Overtidstillegg natt', kr: 60 + 60 * this.region }); if (got.length >= 10) bonus.push({ text: 'Mengderabatt, men motsatt', kr: 10 * got.length }); if (reason === 'kai' && this.boat.hull > 0.98) bonus.push({ text: 'Båten er hel. Mistenkelig', kr: 40 });
     for (const b of bonus) total += b.kr; const before = this.cash; this.cash += total; this.earned += total; const q = this.quota;
     this.harbor = { stage: 'salg', sale, bonus, total, cashBefore: before, quota: q, offers: [], routes: [], shop: [], bought: [], votes: {}, reason };
-    this.items = []; this.hold = []; this.draug = null; this.voteT = 0; this.bait = 0; this.boat.reset([0, 0, 0], 0); this.sunk = 0;
+    this.setRogue(null); this.thief = null; this.crate = null; this.items = []; this.hold = []; this.draug = null; this.voteT = 0; this.bait = 0; this.boat.reset([0, 0, 0], 0); this.sunk = 0;
     for (const p of this.players.values()) { p.line = null; p.carry = 0; p.helm = false; this.place(p); } this.setPhase('havn', 1e6);
   }
   private checkVotes(force = false) {
@@ -552,7 +560,7 @@ export class World {
     let sea = reg.sea[0], storm = 0;
     if (this.phase === 'dag') { this.day = k * 0.42; sea = lerp(reg.sea[0], reg.sea[1], k); if (left <= 0) this.setPhase('kveld', EVE); }
     else if (this.phase === 'kveld') { this.day = 0.42 + k * 0.13; sea = reg.sea[1]; storm = k * 0.25; if (left <= 0) this.setPhase('natt', NIGHT); }
-    else if (this.phase === 'natt') { this.day = 0.55 + k * 0.42; const c = smooth(0, 0.2, k) * (1 - smooth(0.88, 1, k) * 0.5); sea = lerp(reg.sea[1], reg.night, c); storm = 0.25 + 0.75 * c * [0.6, 0.85, 1][Math.min(2, this.region)]!; if (left <= 0) { this.toast('Kystvakta tauet dere inn. De tok sin del', 'ille'); this.enterHarbor('slept'); return; } }
+    else if (this.phase === 'natt') { this.day = 0.55 + k * 0.42; const c = smooth(0, 0.2, k) * (1 - smooth(0.88, 1, k) * 0.5); const step = Math.min(4, Math.floor((this.phaseLen - left) / 42)); if (step > this.nightStep) { this.nightStep = step; this.dirty = true; this.toast(`Nattprisen stiger til ×${String(this.nightMul).replace('.', ',')}. Noe annet stiger også`, 'rar'); } sea = lerp(reg.sea[1], reg.night, c) + 0.05 * this.nightStep; storm = 0.25 + 0.75 * c * [0.6, 0.85, 1][Math.min(2, this.region)]!; if (left <= 0) { this.toast('Kystvakta tauet dere inn. De tok sin del', 'ille'); this.enterHarbor('slept'); return; } }
     else { this.day = lerp(this.day, this.phase === 'havn' ? 0.4 : this.phase === 'tap' ? 0.62 : 0.12, 0.01); sea = 0.22; }
     if (this.running && this.route === 'storm') { sea += 0.25; storm = Math.max(storm, 0.6); }
     const near = this.running ? smooth(6, 42, distXZ(b.p, [0, 0, 0])) : 0; sea *= lerp(0.55, 1, near); // lunt i havna
@@ -570,7 +578,7 @@ export class World {
     if (this.hold.length) { let kg = 0; for (const i of this.hold) kg += i.kg; const st = b.def.stations.find((s) => s.id === 'kasse'); if (st) loads.push({ p: [st.pos[0], b.def.deckY - 0.2, st.pos[2]], kg }); }
     if (this.draug?.frame === 'b') loads.push({ p: add(this.draug.p, [0, 0.4, 0]), kg: PLAYER_KG });
     b.throttle = helm ? helm.thr : 0; b.rudder += ((helm ? helm.rud : 0) - b.rudder) * (1 - Math.exp(-6 * dt));
-    b.step(dt, this.waves, this.t, this.sea, loads, this.pulls, { lift: 1 + 0.22 * this.lvl('flytekork'), thrust: 1 + 0.6 * this.lvl('naboensmotor'), bail: this.lvl('lensepumpe') * (b.kind === 'jolle' ? 11 : 60) });
+    b.step(dt, this.waves, this.t, this.sea, loads, this.pulls, { stiff: Math.max(0, loads.length ? this.crewN - 1 : 0) * STIFF, lift: 1 + 0.22 * this.lvl('flytekork') + 0.05 * (this.crewN - 1), thrust: 1 + 0.6 * this.lvl('naboensmotor'), bail: this.lvl('lensepumpe') * (b.kind === 'jolle' ? 11 : 60) });
     if (!this.running) { // fortøyd
       b.p[0] = lerp(b.p[0], 0, dt * 2); b.p[2] = lerp(b.p[2], 0, dt * 2); b.w[1] -= wrapAngle(b.heading) * dt * 2; b.waterKg = 0; return;
     }
@@ -579,12 +587,58 @@ export class World {
     if (b.overT > 0.35 && !b.capsized) this.capsize();
     if (b.fullT > 1.2 && !this.sunk) { this.sunk = this.t; this.emit({ k: 'sink' }); for (const p of this.alive) if (p.mode === 'dekk') { const w = this.boat.toWorld(p.p); this.release(p); p.line = null; this.order(p, { mode: 'uti', p: w, yaw: p.yaw + b.heading, push: [0, 1, 0], down: 0 }); } for (const i of this.items) if (i.frame === 'b') this.spill(i); }
     if (this.sunk) { b.waterKg = b.def.capacity; b.p[1] -= (this.t - this.sunk) * 0.6 * dt; b.v[1] = Math.min(b.v[1], -0.5); if (this.t - this.sunk > 7) { this.toast('Båten ligger på bunnen. Fangsten også', 'ille'); b.hull = 0.6; this.enterHarbor('sank'); return; } }
-    this.stepItems(dt); this.stepDraug(dt); this.stepPlayers(dt);
+    this.stepEvents(dt); this.stepItems(dt); this.stepDraug(dt); this.stepPlayers(dt);
     if (this.storm > 0.55 && (this.thunderT -= dt) <= 0) { this.thunderT = this.rng.range(7, 22); this.emit({ k: 'thunder' }); }
     for (const s of this.spots) if (s.rich < 0.25) { this.spots = this.spots.filter((x) => x !== s); this.addSpot(1); this.toast('Feltet er tomt. Fisken fikk nok', 'rar'); break; }
     if (this.lvl('lensepumpe') && this.rng.chance(dt * 0.006 * this.lvl('lensepumpe')) && b.fill > 0.02) { const it = this.spawnCatch({ fish: FISH.sild, loot: null, mut: null, kg: 0.5 }, this.online[0]!, [0, 0.9, 0]); it.v = [0, 2, 0]; }
     const al = this.alive; if (!al.length && this.online.length && this.lives <= 0) { this.allDeadT += dt; if (this.allDeadT > 4) { this.toast('Alle er måker. Turen er over', 'ille'); this.enterHarbor('dode'); } } else this.allDeadT = 0;
     if (!al.length && b.capsized && this.lives > 0 && !this.sunk && b.righting <= 0) { this.gullRight += dt; if (this.gullRight > 4) { this.gullRight = 0; b.right(); this.toast('Måkene løftet båten på rett kjøl. Ikke spør', 'rar'); } } else this.gullRight = 0;
+  }
+  // ---------- hendelser til sjøs ----------
+  private setRogue(r: Rogue | null) { this.rogue = r; (this.waves as Sea).rogue = r; }
+  private shoo() { const h = this.thief; if (!h) return; h.st = 'flyr'; h.t = 0; h.fish = undefined; this.emit({ k: 'squawk', pid: -1, p: h.p }); }
+  /** Noe skal skje hvert halve minutt, ellers er det bare venting. */
+  private stepEvents(dt: number) {
+    const b = this.boat, r = this.rng; if (this.stim > 0) { this.stim -= dt; if (r.chance(dt * 9)) { const a = r.range(0, 6.28), d = r.range(3, 13), x = b.p[0] + Math.cos(a) * d, z = b.p[2] + Math.sin(a) * d; this.emit({ k: 'splash', p: [x, waterHeight(this.waves, x, z, this.t, this.sea), z], big: 0.35 }); } }
+    if (this.leakT > 0) { this.leakT -= dt; b.waterKg += b.def.capacity * 0.02 * dt; }
+    // Brottsjø
+    const w = this.rogue; if (w) {
+      const u = w.dx * b.p[0] + w.dz * b.p[2], was = w.d; this.setRogue({ ...w, d: w.d + 8.5 * dt }); if (w.d > u + 75) this.setRogue(null);
+      if (was < u && was + 8.5 * dt >= u && !b.capsized) {
+        const side = this.broad(w), a = Math.abs(side), k = w.h / 2; b.waterKg += b.def.capacity * (0.04 + 0.3 * a * a) * k * (1 - 0.3 * Math.min(2, this.lvl('flytekork'))); this.emit({ k: 'brott', what: 'treff', side });
+        for (const p of this.alive) if (p.mode === 'dekk' && a > 0.45) this.push(p, [-Math.sign(side) * 2.2 * a, 1.2, 0], 0.6, -1); for (const i of this.items) if (i.frame === 'b' && i.by < 0) i.v = add(i.v, [-Math.sign(side) * 1.6 * a, 2.2, 0]);
+        this.toast(a < 0.45 ? 'Rett i baugen. Som om dere kunne dette' : 'Bredsiden til. ØS!', a < 0.45 ? 'bra' : 'ille'); if (a < 0.45) this.money(30 + 20 * this.region, 'Sjømannskap');
+      }
+    }
+    // Tyvmåka
+    const h = this.thief; if (h) {
+      h.t += dt; const it = this.items.find((i) => i.id === h.item); if (h.st !== 'flyr' && (!it || it.by >= 0 || it.frame !== 'b')) this.shoo();
+      if (h.st === 'flyr') { h.p = add(h.p, [-Math.sin(h.yaw) * 9 * dt, 4.5 * dt, -Math.cos(h.yaw) * 9 * dt]); if (h.t > 5) this.thief = null; }
+      else if (it) {
+        const g = add(this.ipos(it), [0, it.r, 0]), d = sub(g, h.p), l = Math.hypot(...d); if (h.st === 'kommer') { h.yaw = Math.atan2(-d[0], -d[2]); h.p = add(h.p, scale(d, Math.min(1, (8.5 * dt) / Math.max(l, 0.01)))); if (l < 0.4) { h.st = 'sitter'; h.t = 0; this.emit({ k: 'squawk', pid: -1, p: h.p }); } }
+        else { h.p = g; if (h.t > 5) { h.st = 'flyr'; h.t = 0; h.fish = it.fish; this.items = this.items.filter((i) => i !== it); this.toast(`Måka tok ${it.fish ? FISH[it.fish].name.toLowerCase() : 'fangsten'} til ${it.value} kr. Den så deg i øynene`, 'ille'); this.emit({ k: 'squawk', pid: -1, p: h.p }); } }
+      }
+    }
+    if (!this.departed) return;
+    // Kasse med utstyr
+    if (this.crate) { this.crate[1] = waterHeight(this.waves, this.crate[0], this.crate[2], this.t, this.sea); }
+    else if (this.crates < 2 && (this.crateT -= dt) <= 0) {
+      for (let i = 0; i < 20; i++) { const a = r.range(0, 6.28), d = r.range(42, 75), x = b.p[0] + Math.cos(a) * d, z = b.p[2] + Math.sin(a) * d; if (Math.hypot(x, z) > 380 || (x > -18 && z > -40)) continue; this.crate = [x, 0, z]; this.crates++; this.toast('En kasse med utstyr driver forbi. Se etter flagget', 'bra'); break; }
+      this.crateT = 8;
+    }
+    if (b.capsized || this.sunk || (this.evT -= dt) > 0) return; const night = this.phase === 'natt'; this.evT = r.range(30, 46) * (night ? 0.85 : 1);
+    const loot = this.items.filter((i) => i.kind === 'fisk' && i.by < 0 && i.frame === 'b' && !i.alive && i.kg < 14);
+    const ev = r.weighted(['brott', 'tyv', 'stim', 'lekk'] as const, (e) => (e === this.lastEv ? 0.25 : 1) * (e === 'brott' ? 2 + this.region + (night ? 1 : 0) : e === 'tyv' ? (loot.length && !night ? 4 : 0) : e === 'stim' ? 2 : 1.4)); this.lastEv = ev;
+    if (ev === 'stim') { this.stim = 20; this.toast('STIM UNDER BÅTEN! Snøret uti, nå', 'bra'); }
+    else if (ev === 'lekk') { this.leakT = 14; b.waterKg += b.def.capacity * 0.06; this.emit({ k: 'leak' }); this.toast('Noe gnagde hull i båten. ØS!', 'ille'); }
+    else if (ev === 'tyv') { const a = r.range(0, 6.28); this.thief = { p: add(b.p, [Math.cos(a) * 26, 12, Math.sin(a) * 26]), yaw: 0, st: 'kommer', t: 0, item: r.pick(loot).id }; this.toast('MÅKE! Tut (G) eller klubb den før den tar fisken', 'ille'); }
+    else { const a = r.range(0, 6.28), dx = Math.cos(a), dz = Math.sin(a); this.setRogue({ dx, dz, d: dx * b.p[0] + dz * b.p[2] - 78, c: -dz * b.p[0] + dx * b.p[2], h: [1.3, 1.8, 2.3][Math.min(2, this.region)]! * (this.storm > 0.6 ? 1.1 : 1) }); const s = this.broad(this.rogue!), front = qrot(b.q, [0, 0, -1]), f = front[0] * dx + front[2] * dz; this.emit({ k: 'brott', what: 'kommer', side: s }); this.toast(`BROTTSJØ ${Math.abs(s) < 0.5 ? (f < 0 ? 'FORFRA! Hold den der' : 'BAKFRA! Snu baugen mot den') : s < 0 ? 'FRA BABORD! Sving babord, møt den med baugen' : 'FRA STYRBORD! Sving styrbord, møt den med baugen'}`, 'ille'); }
+  }
+  /** Hvor mye av siden båten viser til bølgen. Minus: den kommer fra babord. */
+  private broad(w: Rogue) { const s = qrot(this.boat.q, [1, 0, 0]); return -(s[0] * w.dx + s[2] * w.dz); }
+  private openCrate(p: P) {
+    if (!this.crate || dist(this.crate, this.wpos(p)) > 5) return; const pool = UPGRADE_IDS.filter((u) => this.lvl(u) < UPGRADES[u].max); if (!pool.length) return;
+    const u = this.rng.weighted(pool, (x) => [10, 8, 5, 3][UPGRADES[x].rarity]!); this.up[u] = this.lvl(u) + 1; this.emit({ k: 'splash', p: this.crate, big: 1.2 }); this.crate = null; this.crateT = 80; this.emit({ k: 'utstyr', id: u, pid: p.info.id }); this.dirty = true;
   }
   private capsize() {
     const b = this.boat; b.capsize(); this.emit({ k: 'capsize' }); this.rightN = 0; this.dirty = true;
@@ -599,7 +653,7 @@ export class World {
     for (const p of this.players.values()) {
       if (!p.info.online) continue;
       if (p.mode === 'maake') { if (this.lives > 0 && this.t - p.deadT > 7 && !this.boat.capsized && !this.sunk) { this.lives--; this.revive(p); this.toast(`${p.info.name} ble fisket opp igjen. ${this.lives} redning${this.lives === 1 ? '' : 'er'} igjen`, 'rar'); } continue; }
-      if (this.t - p.hurtT > 5) p.hp = Math.min(100, p.hp + 2.5 * dt);
+      if (this.t - p.hurtT > 5) p.hp = Math.min(100, p.hp + (this.phase === 'natt' ? 0.8 : 2.5) * dt);
       if (p.mode === 'uti') { p.air -= dt / (this.lvl('blyhyre') ? 7 : 42 - 6 * Math.min(2, this.region)); if (p.air <= 0 && !this.sunk) { p.hp = 0; this.die(p); } } else p.air = Math.min(1, p.air + dt * 0.3);
       if (p.mode === 'dekk' && this.sea > 0.85 && Math.abs(this.boat.heel) > 0.5 && p.down <= 0 && !this.lvl('blyhyre') && this.rng.chance(dt * 0.35)) this.push(p, [Math.sign(this.boat.heel) * 1.6, 0.8, 0], 0.7, -1);
     }
@@ -608,13 +662,13 @@ export class World {
   // ---------- utdata ----------
   snapshot(): Snapshot {
     const b = this.boat; const pl = this.online.map((p) => ({ id: p.info.id, mode: p.mode, p: p.p, yaw: p.yaw, pitch: p.pitch, tool: p.tool, carry: p.carry, helm: p.helm, swing: p.swing, down: p.down, hp: Math.max(0, p.hp), air: clamp(p.air, 0, 1), speed: p.speed }));
-    const ln = this.online.filter((p) => p.line).map((p) => { const l = p.line!; return { pid: p.info.id, s: l.s, p: l.p, tension: l.ten, power: l.power, dist: l.d, big: l.kg >= BIG_FISH_KG && !!l.fish, surge: l.surge > 0 && l.s === 'kamp', land: l.land, ...(l.s === 'kamp' ? { fish: l.fish?.id, mut: l.mut, kg: l.kg, loot: l.loot ?? undefined } : {}) }; });
+    const ln = this.online.filter((p) => p.line).map((p) => { const l = p.line!; return { pid: p.info.id, s: l.s, p: l.p, tension: l.ten, power: l.power, dist: l.d, big: l.kg >= BIG_FISH_KG && !!l.fish, surge: l.surge > 0 && l.s === 'kamp', warn: l.s === 'kamp' && l.surge <= 0 && l.next < warnT(l) && l.land <= 0, land: l.land, ...(l.s === 'kamp' ? { fish: l.fish?.id, mut: l.mut, kg: l.kg, loot: l.loot ?? undefined } : {}) }; });
     const it: ItemSnap[] = this.items.map((i) => ({ id: i.id, kind: i.kind, fish: i.fish, mut: i.mut, kg: i.kg, value: i.value, frame: i.frame, p: i.p, yaw: i.yaw, roll: i.roll, alive: i.alive, stun: i.stun, by: i.by, fuse: i.fuse }));
     const d = this.draug; const dr: DraugSnap | null = d ? { p: d.p, frame: d.frame, yaw: d.yaw, copy: d.copy, reveal: d.reveal, hp: d.hp, grab: d.st === 'grep', victim: d.victim, free: d.free } : null;
-    return { n: this.n, t: this.t, sea: this.sea, day: this.day, storm: this.storm, boat: { p: b.p, q: b.q, water: clamp(b.fill, 0, 1), hull: b.hull, engine: b.engine, throttle: b.throttle, rudder: b.rudder, capsized: b.capsized, right: b.righting > 0 ? 1 : this.rightN, heel: b.heel, hold: this.hold.length }, pl, ln, it, dr };
+    return { n: this.n, t: this.t, sea: this.sea, day: this.day, storm: this.storm, boat: { p: b.p, q: b.q, water: clamp(b.fill, 0, 1), hull: b.hull, engine: b.engine, throttle: b.throttle, rudder: b.rudder, capsized: b.capsized, right: b.righting > 0 ? 1 : this.rightN, heel: b.heel, hold: this.hold.length }, pl, ln, it, dr, rw: this.rogue, tv: this.thief && { p: this.thief.p, yaw: this.thief.yaw, st: this.thief.st, fish: this.thief.fish }, ka: this.crate };
   }
   state(): GameState {
-    return { departed: this.departed, v: this.v++, phase: this.phase, phaseEnd: this.phaseEnd, seed: this.seed, region: this.region, leg: this.leg, overtime: this.overtime, cash: this.cash, quota: this.harbor?.stage === 'salg' ? this.harbor.quota : this.quota, boat: this.boat.kind, lives: this.lives, route: this.route, upgrades: { ...this.up }, players: [...this.players.values()].map((p) => ({ ...p.info, stats: { ...p.info.stats } })), spots: this.spots.map((s) => ({ ...s })), harborPos: [0, 0, 0], harbor: this.harbor ? structuredClone(this.harbor) : null, awards: this.awards, caught: this.caught, best: this.best, earned: this.earned };
+    return { nattpris: this.phase === 'natt' ? this.nightMul : 1, departed: this.departed, v: this.v++, phase: this.phase, phaseEnd: this.phaseEnd, seed: this.seed, region: this.region, leg: this.leg, overtime: this.overtime, cash: this.cash, quota: this.harbor?.stage === 'salg' ? this.harbor.quota : this.quota, boat: this.boat.kind, lives: this.lives, route: this.route, upgrades: { ...this.up }, players: [...this.players.values()].map((p) => ({ ...p.info, stats: { ...p.info.stats } })), spots: this.spots.map((s) => ({ ...s })), harborPos: [0, 0, 0], harbor: this.harbor ? structuredClone(this.harbor) : null, awards: this.awards, caught: this.caught, best: this.best, earned: this.earned };
   }
   takeEvents() { const e = this.events; this.events = []; return e; }
   takeOrders() { const o: { pid: Pid; o: Order }[] = []; for (const p of this.players.values()) { for (const x of p.orders) o.push({ pid: p.info.id, o: x }); p.orders = []; } return o; }

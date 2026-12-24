@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Rng } from '../../sim/math';
 import { rawMat } from './bake';
 import { WAVE_COUNT } from '../../sim/waves';
+import { ROGUE_GLSL } from './wavecpu';
 
 /** Tegner et lite ark med malte former: 0 skumdott, 1 dråpesky, 2 dråpe, 3 røyk/ild, 4 ring, 5 gnist, 6 skumfille, 7 dis */
 function atlas() {
@@ -79,7 +80,7 @@ export class Rain {
     this.maxR = maxR; this.maxS = maxS; const rng = new Rng(5), quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3);
     const mk = (n: number) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quad); g.setIndex([0, 1, 2, 0, 2, 3]); const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = rng.next(); g.setAttribute('h', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = 0; return g; };
     this.rg = mk(maxR); this.sg = mk(maxS);
-    this.u = { uT: { value: 0 }, uW2: { value: new THREE.Vector3() }, uC: { value: new THREE.Color() }, uA: { value: 0 }, uOffs: { value: new THREE.Vector3() }, uW: waveU.uW!, uWp: waveU.uWp! };
+    this.u = { uT: { value: 0 }, uW2: { value: new THREE.Vector3() }, uC: { value: new THREE.Color() }, uA: { value: 0 }, uOffs: { value: new THREE.Vector3() }, uW: waveU.uW!, uWp: waveU.uWp!, uRg: waveU.uRg!, uRh: waveU.uRh! };
     const rm = rawMat({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */`attribute vec4 h; uniform vec3 uW2,uOffs; varying float vA; varying vec2 vP; void main(){ vec3 B=vec3(26.,20.,26.); vec3 p=mod(h.xyz*B+uOffs*(.85+.3*h.w)-cameraPosition,B)-B*.5+cameraPosition; vec3 v=normalize(uW2); vec3 toC=normalize(cameraPosition-p); vec3 s=normalize(cross(v,toC)); float d=distance(p,cameraPosition);
@@ -88,8 +89,8 @@ export class Rain {
     });
     const sm = rawMat({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */`attribute vec4 h; uniform vec4 uW[${WAVE_COUNT}]; uniform vec2 uWp[${WAVE_COUNT}]; uniform float uT; varying vec2 vP; varying float vL,vA; void main(){ float ph=uT*2.6+h.w*7.; float cyc=floor(ph); vL=fract(ph); vec2 q=fract(h.xy+vec2(cyc*.618,cyc*.383)+h.zw*.37); 
-        vec2 r=(q-.5)*24.; r+=cameraPosition.xz; vec3 p=vec3(r.x,0.,r.y); for(int i=0;i<${WAVE_COUNT};i++){ vec4 w=uW[i]; float f=w.z*dot(w.xy,r)+uWp[i].x,s=sin(f)*uWp[i].y*w.w; p.x-=w.x*s; p.z-=w.y*s; p.y+=w.w*cos(f); }
+      vertexShader: /* glsl */`attribute vec4 h; uniform vec4 uW[${WAVE_COUNT}]; uniform vec2 uWp[${WAVE_COUNT}]; uniform float uT; varying vec2 vP; varying float vL,vA; ${ROGUE_GLSL} void main(){ float ph=uT*2.6+h.w*7.; float cyc=floor(ph); vL=fract(ph); vec2 q=fract(h.xy+vec2(cyc*.618,cyc*.383)+h.zw*.37); 
+        vec2 r=(q-.5)*24.; r+=cameraPosition.xz; vec3 p=vec3(r.x,0.,r.y); for(int i=0;i<${WAVE_COUNT};i++){ vec4 w=uW[i]; float f=w.z*dot(w.xy,r)+uWp[i].x,s=sin(f)*uWp[i].y*w.w; p.x-=w.x*s; p.z-=w.y*s; p.y+=w.w*cos(f); } if(uRh>0.) p.y+=rogueH(rogueS(r,0.));
         vec3 s=normalize(cross(vec3(0.,1.,0.),cameraPosition-p)); float d=distance(p,cameraPosition); float sz=(.022+.028*h.z); p+=s*position.x*sz*(.6+vL)+vec3(0.,1.,0.)*(position.y*.5+.42)*sz*1.7*sin(vL*2.6+.3); vP=position.xy; vA=smoothstep(12.,6.,d)*smoothstep(.7,1.6,d); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
       fragmentShader: /* glsl */`uniform vec3 uC; uniform float uA; varying vec2 vP; varying float vL,vA; void main(){ float y=vP.y*.5+.5; float crown=smoothstep(.22,.0,abs(abs(vP.x)-(.28+y*.6)))*smoothstep(1.,.5,y); float drop=smoothstep(.17,.05,length(vec2(vP.x,(vP.y-.45)*.8))); gl_FragColor=vec4(uC*uA*vA*(crown*.28+drop)*(1.-vL)*1.5,1.); }`,
     });

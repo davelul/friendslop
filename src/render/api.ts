@@ -1,4 +1,5 @@
 // Kontrakt mellom grafikkmodulene og klienten. Endres bare etter avtale (se DESIGN.md).
+import type { Rogue } from '../sim/waves';
 import type * as THREE from 'three';
 import type { BoatSnap, PlayerSnap, Tool } from '../sim/types';
 import type { BoatKind } from '../sim/boats';
@@ -11,6 +12,7 @@ export type Quality = 'lav' | 'middels' | 'hoy';
 export interface EnvState {
   t: number; sea: number; day: number; storm: number; region: number;
   boat: BoatSnap; boatKind: BoatKind; boatSpeed: number; boatVisible: boolean;
+  rogue?: Rogue | null; // brottsjø, se rogueY i sim/waves.ts
 }
 
 /** src/render/environment.ts : export class Environment implements EnvironmentApi */
@@ -46,13 +48,16 @@ export interface FishModel { group: THREE.Group; update(o: { alive: boolean; stu
 export interface HandsModel {   // førstepersons-hender, egen scene
   scene: THREE.Scene; camera: THREE.PerspectiveCamera; rodTip: THREE.Object3D;
   setLook(color: number): void;
-  update(o: { tool: Tool; carry: boolean; swing: number; charge: number; tension: number; reeling: boolean; helm: boolean; boat?: BoatKind; speed: number; night: number; hidden: boolean }, dt: number, t: number): void;
+  update(o: { tool: Tool; carry: boolean; swing: number; charge: number; tension: number; reeling: boolean; helm: boolean; boat?: BoatKind; kg?: number; speed: number; night: number; hidden: boolean }, dt: number, t: number): void;
 }
 export interface Models {
   makeBoat(kind: BoatKind): BoatModel;
   makePlayer(): PlayerModel;
   makeDraug(): DraugModel;
-  makeGull(): { group: THREE.Group; update(dt: number, t: number, speed: number): void };
+  /** 'sitt': origo i føttene, brettede vinger, stirrer. setThief gir maske, lue og stripete genser. */
+  makeGull(): { group: THREE.Group; update(dt: number, t: number, speed: number, pose?: 'fly' | 'sitt'): void; setThief(on: boolean): void };
+  /** Flytende forsyningskasse. Origo i vannlinja, klienten setter posisjon og yaw. */
+  makeCrate(): { group: THREE.Group; update(dt: number, t: number): void };
   makeFish(id: FishId, mut?: Mutation | null): FishModel;
   makeLoot(id: LootId): { group: THREE.Group; update(o: { fuse?: number; t: number }): void };
   makeHands(): HandsModel;

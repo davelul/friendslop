@@ -72,6 +72,10 @@ else if (show === 'fisk') {
   for (let i = 0; i < 2; i++) { const st = stage([-1, 0.9, -1.4], [0, 0.3, 0], 40, 'gulv', 2), m = models.makeLoot('mine'); m.group.position.y = 0.4; st.scene.add(m.group); cells.push({ ...st, at: t0 + i * 0.3, spin: m.group, step: (_d, t) => m.update({ t, fuse: 3 }) }); }
   { const st = stage([-0.4, 0.3, -0.5], [0, 0, 0], 30, 'hav', 1), m = models.makeBobber(); st.scene.add(m); cells.push({ ...st, at: t0, spin: m, step: () => {} }); }
   for (let i = 0; i < 2; i++) { const st = stage([-0.9, 0.5, -1.3], [0, 0, 0], 40, 'ingen', 2), m = models.makeGull(); st.scene.add(m.group); cells.push({ ...st, at: t0 + i * 0.2, spin: m.group, step: (dt, t) => m.update(dt, t, 5) }); }
+} else if (show === 'kasse') {
+  const D = N('d', 2.6); for (let i = 0; i < frames; i++) { const st = stage([-D * 0.62, D * 0.32 + 0.5, -D * 0.78], [0, 0.75, 0], 50, 'hav', 3), m = models.makeCrate(); st.scene.add(m.group); cells.push({ ...st, at: t0 + i * dts, spin: m.group, step: (dt, t) => m.update(dt, t) }); }
+} else if (show === 'tyv') {
+  cols ||= 4; for (const [th, po] of [[true, 'sitt'], [true, 'sitt'], [false, 'sitt'], [true, 'fly']] as const) for (let i = 0; i < 2; i++) { const st = stage([-0.55 + i * 1.5, 0.55, -1.0 + i * 0.6], [0, po === 'sitt' ? 0.28 : 0, 0], 40, po === 'sitt' ? 'gulv' : 'ingen', 1.2), m = models.makeGull(); m.setThief(th); st.scene.add(m.group); cells.push({ ...st, at: t0 + cells.length * 0.37, spin: m.group, step: (dt, t) => m.update(dt, t, po === 'fly' ? 5 : 0, po) }); }
 } else if (show === 'jolle' || show === 'sjark') {
   for (let i = 0; i < frames; i++) {
     const L = BOATS[show].length, st = stage([-L * 0.75, L * 0.5, -L * 0.75], [0, L * 0.06, 0], 40, q.has('nosea') ? 'ingen' : 'hav', L * 0.9), b = models.makeBoat(show);
@@ -88,13 +92,13 @@ else if (show === 'fisk') {
 } else if (show === 'merke') {
   for (const k of ['fisk', 'vrak'] as const) { const D = N('d', 24), st = stage([0, 2.2, D], [0, D * 0.08, 0], 55, 'hav', 12), m = models.makeSpotMarker(k); st.scene.add(m.group); cells.push({ ...st, at: t0, spin: m.group, step: (dt, t) => m.update(dt, t) }); }
 } else if (show === 'hender') {
-  const modes: Partial<Parameters<ReturnType<typeof models.makeHands>['update']>[0]>[] = q.has('one') ? Array.from({ length: frames }, () => ({})) :
+  const modes: Partial<Parameters<ReturnType<typeof models.makeHands>['update']>[0]>[] = q.has('kamp') ? [0.35, 0.7, 0.97].flatMap((tension) => [0.6, 8, 40, 160].map((kg) => ({ tool: 'stang' as Tool, tension, kg, reeling: true }))) : q.has('one') ? Array.from({ length: frames }, () => ({})) :
     [{ tool: 'stang' }, { tool: 'stang', charge: 1 }, { tool: 'stang', tension: 0.9, reeling: true }, { tool: 'oese' }, { tool: 'klubbe' }, { carry: true }, { helm: true }, { tool: 'klubbe', swing: 1 }, { tool: 'oese', swing: 1 }];
   if (!q.has('one')) cols ||= 3;
   modes.forEach((o, i) => {
     const st = stage([0, 1.35, 0], [0, 1.1, -5], 70, 'hav', 5), h = models.makeHands(); h.setLook(N('color', 0));
     const at = t0 + i * (q.has('one') ? dts : 0) + (o.swing && !q.has('one') ? 0.13 : 0);
-    cells.push({ ...st, hud: h, at, step: (dt, t) => h.update({ tool: S('tool', 'stang') as Tool, carry: q.has('carry'), charge: N('charge', 0), tension: N('tension', 0), reeling: q.has('reeling'), helm: q.has('helm'), boat: S('boat', 'jolle') as 'jolle' | 'sjark', speed: N('speed', 0), night, hidden: false, ...o, swing: (o.swing ?? (q.has('swing') ? 1 : 0)) && t >= 1 ? 1 : 0 }, dt, t) });
+    cells.push({ ...st, hud: h, at, step: (dt, t) => h.update({ tool: S('tool', 'stang') as Tool, carry: q.has('carry'), charge: N('charge', 0), tension: N('tension', 0), reeling: q.has('reeling'), helm: q.has('helm'), boat: S('boat', 'jolle') as 'jolle' | 'sjark', ...(q.has('kg') ? { kg: N('kg', 1) } : {}), speed: N('speed', 0), night, hidden: false, ...o, swing: (o.swing ?? (q.has('swing') ? 1 : 0)) && t >= 1 ? 1 : 0 }, dt, t) });
   });
 }
 

@@ -4,13 +4,13 @@ import { Environment } from '../environment';
 import type { EnvState, Quality } from '../api';
 import { fsMat, type FsPass } from './bake';
 import { BOATS, type BoatKind } from '../../sim/boats';
-import { waterHeight, waterNormal, makeWaves } from '../../sim/waves';
+import { waterHeight, waterNormal, makeWaves, type Sea } from '../../sim/waves';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => (q.has(k) ? Number(q.get(k)) : d);
 const canvas = document.querySelector('canvas')!; const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: q.has('igpu') ? 'low-power' : 'high-performance' });
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(num('fov', 72), innerWidth / innerHeight, 0.05, 6000); camera.rotation.order = 'YXZ';
 const seed = num('seed', 7); renderer.setSize(innerWidth, innerHeight); const t0 = performance.now(); const E = new Environment(renderer, scene, camera, seed, (q.get('q') as Quality) ?? 'hoy'); E.resize(innerWidth, innerHeight); if (q.has('noscale')) E.autoScale = false;
-const kind = (q.get('boat') as BoatKind) ?? 'jolle', def = BOATS[kind], W = makeWaves(seed), showBoat = num('b', 1) > 0;
+const kind = (q.get('boat') as BoatKind) ?? 'jolle', def = BOATS[kind], W: Sea = makeWaves(seed), showBoat = num('b', 1) > 0;
 const boat = new THREE.Group(); const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }); const box = (x: number, y: number, z: number, a: number, b: number, c: number, col: string) => { const m = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), mat(col)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; boat.add(m); };
 const H = def.gunwaleY - def.bottomY, cy = (def.gunwaleY + def.bottomY) / 2; box(-def.beam / 2 * 0.85, cy, 0, 0.08, H, def.length * 0.8, '#c0452e'); box(def.beam / 2 * 0.85, cy, 0, 0.08, H, def.length * 0.8, '#c0452e'); box(0, cy, def.length * 0.4, def.beam * 0.85, H, 0.08, '#eee6d4'); box(0, cy, -def.length * 0.4, def.beam * 0.85, H, 0.08, '#eee6d4'); box(0, def.deckY - 0.04, 0, def.beam * 0.85, 0.08, def.length * 0.8, '#a97a4a'); box(0.3, def.deckY + 0.5, -0.6, 0.35, 1, 0.35, '#f6c12d');
 const lid = new THREE.Mesh(new THREE.PlaneGeometry(def.beam * 0.85, def.length * 0.8), new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, depthWrite: true, side: THREE.DoubleSide })); lid.rotation.x = -Math.PI / 2; lid.position.y = def.gunwaleY; lid.renderOrder = 2; boat.add(lid);
@@ -21,7 +21,11 @@ const env: EnvState = { t: num('t', 100), sea: num('sea', 0.8), day: num('day', 
 const oS = new THREE.Scene(), oC = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 10); oS.add(new THREE.HemisphereLight(0xffffff, 0x446688, 2)); const hand = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3), mat('#f0b48a')); hand.position.set(0.32, -0.28, -0.7); hand.rotation.set(-1, 0, 0.3); oS.add(hand);
 let yaw = num('yaw', 0) * Math.PI / 180, pitch = num('pitch', 0) * Math.PI / 180, bx = num('bx', 0), bz = num('bz', 0), byaw = num('byaw', 0) * Math.PI / 180, last = 0, free = q.has('play'), frames = 0, warm = num('warm', 0), step = num('step', 0);
 const up = new THREE.Vector3(0, 1, 0), nv = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+// Brottsjø: rogue=høyde, rd=meter fra båten til kammen, rspeed=fart mot båten, rang=vinkel ut fra blikket, rc=sidelengs
+let roll = 0;
+function rogue(dt: number) { roll += num('rspeed', 0) * dt; const a = yaw + num('rang', 0) * Math.PI / 180, dx = Math.sin(a), dz = Math.cos(a); env.rogue = W.rogue = { dx, dz, d: dx * bx + dz * bz - num('rd', 16) + roll, c: -dz * bx + dx * bz + num('rc', 0), h: num('rogue', 2.4) }; }
 function place(dt: number) {
+  if (q.has('rogue')) rogue(dt);
   byaw += num('turn', 0) * dt; bx -= Math.sin(byaw) * env.boatSpeed * dt; bz -= Math.cos(byaw) * env.boatSpeed * dt; const y = waterHeight(W, bx, bz, env.t, env.sea), n = waterNormal(W, bx, bz, env.t, env.sea, 1.4);
   qa.setFromUnitVectors(up, nv.fromArray(n)); qb.setFromAxisAngle(up, byaw); qa.multiply(qb); env.boat.p = [bx, y - 0.02, bz]; env.boat.q = [qa.x, qa.y, qa.z, qa.w]; boat.position.fromArray(env.boat.p); boat.quaternion.copy(qa);
   if (q.has('sun')) { const s = E.mood; yaw = Math.atan2(-s.keyDir.x, -s.keyDir.z) + num('sun', 0) * Math.PI / 180; }

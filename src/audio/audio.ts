@@ -86,7 +86,7 @@ export class GameAudio implements AudioApi {
       case 'death': if (this.ok('death', 2, 2)) s.death(e.pid === me ? s.ui : at(e.p, .6, 20), t); break;
       case 'revive': if (this.ok('rev', .8)) s.revive(e.pid === me ? s.ui : at(e.p, .6), t); break;
       case 'honk': if (this.ok('honk' + e.pid, 1, 1, .16)) s.honk(at(e.p, .85, 22), t, e.pid); break;
-      case 'squawk': if (this.ok('sq' + e.pid, .7, 1, .14)) s.squawk(at(e.p, .9, 14), t, [1, 1.2, .82, 1.4][e.pid % 4]); break;
+      case 'squawk': if (this.ok('sq' + e.pid, .7, 1, .14)) s.squawk(at(e.p, .9, 14), t, [1, 1.2, .82, 1.4][(e.pid + 4) % 4]); break;
       case 'bail': if (this.ok('bail', .5, 1, .1)) s.bail(at(e.p, .8), t); break;
       case 'engine': if (this.ok('eng', 1, 2)) s.engineTry(at(e.p, .9), t, e.ok); break;
       case 'stall': if (this.ok('stall', 1.5, 2)) s.stall(boat(.9), t); break;
@@ -94,6 +94,8 @@ export class GameAudio implements AudioApi {
       case 'righted': if (this.ok('right', 1, 2)) s.righted(boat(), t); break;
       case 'sink': if (this.ok('sink', 2.8, 2, 1)) s.sink(boat(), t); break;
       case 'leak': if (this.ok('leak', .7, 2, .3)) s.leak(boat(.8), t); break;
+      case 'brott': if (e.what === 'kommer') { s.squawk(s.ui, t, .5); s.squawk(s.ui, t + .35, .42); for (const o of [0, .5, 1]) s.tone(s.ui, t + o, { type: 'sawtooth', f: 78, f2: 62, d: .42, g: .22, lp: 420 }); } else s.thunder(s.gain(.8, s.world), t); break;
+      case 'utstyr': for (const [i, f] of [523, 659, 784, 1047].entries()) s.tone(s.ui, t + i * .09, { type: 'triangle', f, d: .28, g: .22 }); break;
       case 'thunder': if (this.ok('thunder', 4, 1, .5)) { const p = s.c.createStereoPanner(); p.pan.value = rnd(-.6, .6); p.connect(s.world); s.thunder(s.gain(rnd(.6, .95), p), t + rnd(.05, .5)); } break;
       case 'boom': if (this.ok('boom', 2.2, 2, .05)) s.boom(at(e.p, 1.1, 24), t); break;
       case 'zap': if (this.ok('zap', .4, 2, .06)) s.zap(at(e.from, .9), t); break;
