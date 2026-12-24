@@ -9,7 +9,7 @@ import type { World } from './world';
 export class Inkasso {
   on = false; p: Vec3 = [0, 0, 0]; v: Vec3 = [0, 0, 0]; frame: 'b' | 'w' = 'b'; yaw = Math.PI; down = 0; speed = 0; private t = 0; private takeT = 30; private goal: Vec3 | null = null; private idle = 0; private grab = false; fees = 0;
   constructor(private w: World) {}
-  reset(on: boolean) { this.on = on; this.frame = 'b'; this.down = 0; this.v = [0, 0, 0]; this.takeT = 34; this.fees = 0; this.goal = null; if (on) { const d = this.w.boat.def; this.p = boardingPoint(d, [0, 0, d.length * 0.36]); this.p[0] = halfWidth(d, this.p[2]) * 0.55; } }
+  reset(on: boolean) { this.on = on; this.frame = 'b'; this.down = 0; this.v = [0, 0, 0]; this.takeT = 34; this.fees = 0; this.goal = null; if (on) { const jolle = this.w.boat.kind === 'jolle'; this.p = jolle ? [0, 0.34, -1.42] : [1.05, 0.32, -0.5]; this.yaw = Math.PI; this.idle = 8; } } // han står oppå fiskestampen, midt i synsfeltet, og venter til dere ser ham
   snap(): InkassoSnap | null { return this.on ? { p: this.p, frame: this.frame, yaw: this.yaw, speed: this.speed, down: this.down, grab: this.grab } : null; }
   get kg() { return this.on && this.frame === 'b' ? 95 : 0; }
   /** Slag eller kastet fisk. */

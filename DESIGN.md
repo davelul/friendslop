@@ -34,13 +34,19 @@ Fase `brygge` ligger mellom lobbyen og første tur, og etter et tap. Spillerne h
 `World.stepEvents` trekker en hendelse hvert halve minutt: brottsjø, tyvmåke, stim eller lekkasje. Den venter hvis noen er grepet av Draugen eller en ensom spiller kjemper med fisk. Brottsjøen er en `Rogue` som henger på bølgelista, så båt, vannhøyde og shader bruker samme formel (`rogueY`). Den treffer nøyaktig en gang. Baugen gir penger, siden og hekken gir vann.
 
 ## Kvote
-Mannskapet telles ved avgang og låses for turen. Inkassoen legger på 40 % av det som er spart, med tak.
+Mannskapet telles ved avgang og låses for turen. Hver person etter den første legger på 60 %. Inkassoen legger på 40 % av det som er spart, med tak.
+
+Prisen på en fisk flater ut (logaritmisk) når den passerer en fjerdedel av kvoten, så én drømmefisk monner, men betaler ikke hele husleia. Yngel under 0,3 kg teller ikke i seriebonusen.
+
+## Stemmer om bord
+`sim/radio.ts` eier `GameState.rop`: Selmer som roper resten av leksa etter båten når dere drar for tidlig, Roy fra Kyst Inkasso som presenterer seg, og Kystradioen når det er langt å kjøre. Radioen tier når noe farlig skjer. Den stenger for kvelden, og det som snakker om natta, er noe annet.
 
 ## Fra krok til kasse (versjon 2)
 
 Fangsten går gjennom fem ledd, og hvert ledd kan gå galt på sin egen måte: kamp, klubb, sløy, bær, is.
 
 - **Kamp:** Alt går gjennom sveivefarten `rv`, så ingenting hopper. Fisken løper til en side i rykket. Legger man stanga mot, slites den ut og snøret får fred. Tilstandene `inn` (løftes over ripa) og `hjem` (tomt snøre) binder sammen resten.
+- Første rykk er hardt hos all fisk over én kilo, så det holder ikke å bare holde inne knappen.
 - **Klubb:** 1 til 5 slag etter vekt. Treff i lufta teller dobbelt og øker verdien. Drapsslaget sender fisken i blikkretningen, rett i hylla om man sikter. Fire slag på en død fisk gir pudding: 65 % verdi, men tre deler plass.
 - **Sløying:** `sim/sloy.ts`. Kniven eies av den som holder den. Krengning, motor, støt og folk i nærheten dytter. Karakteren ganger prisen med 0,8 til 1,8. Innvollene lokker fisk hvis de går på sjøen.
 - **Is:** Fisk på dekk mister inntil halve verdien. Levende fisk i hylla rømmer og tar med seg de døde. Hylla sendes som `kjol` i GameState.

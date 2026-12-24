@@ -52,7 +52,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   energidrikk: { id: 'energidrikk', name: 'Energidrikk', good: 'Løp nesten dobbelt så fort', bad: 'Du klarer ikke å stå stille', rarity: 0, icon: '🥤', max: 2 },
   blyhyre: { id: 'blyhyre', name: 'Blyoljehyre', good: 'Bølger og slag flytter deg ikke', bad: 'Du synker som en stein', rarity: 1, icon: '🧥', max: 1 },
   torskboks: { id: 'torskboks', name: 'Torsk på boks', good: 'Kastet fisk går ut som kanonkuler', bad: 'Rekylen er din', rarity: 2, icon: '💥', max: 2 },
-  fagforening: { id: 'fagforening', name: 'Fagforening', good: '+40 kr hver gang noen skader seg eller går over bord', bad: 'Ingen. Ta det med ro', rarity: 1, icon: '✊', max: 3 },
+  fagforening: { id: 'fagforening', name: 'Fagforening', good: '+40 kr når noen skader seg eller går over bord, tre ganger per tur', bad: 'Ingen. Ta det med ro', rarity: 1, icon: '✊', max: 3 },
   kjedelyn: { id: 'kjedelyn', name: 'Strømførende klubbe', good: 'Slag svimer all fisk i nærheten. Svimt fisk får +20 % verdi', bad: 'Venner leder også strøm', rarity: 2, icon: '⚡', max: 3 },
   dobbelkrok: { id: 'dobbelkrok', name: 'Dobbelkrok', good: '35 % sjanse for to fisk på én gang', bad: 'To fisk veier dobbelt', rarity: 1, icon: '🪝', max: 3 },
   flaks: { id: 'flaks', name: 'Flaks på flaske', good: 'Mye oftere sjelden fisk', bad: 'Mye oftere stor fisk', rarity: 1, icon: '🍀', max: 3 },
@@ -77,9 +77,9 @@ export const UPGRADE_IDS = Object.keys(UPGRADES) as UpgradeId[];
 
 export interface RegionDef { name: string; sub: string; quota: number; sea: [number, number]; night: number }
 export const REGIONS: RegionDef[] = [
-  { name: 'Skvulpefjorden', sub: 'Trygt. Nesten.', quota: 600, sea: [0.45, 0.65], night: 0.9 },
-  { name: 'Grådighetsbanken', sub: 'Mer fisk, mindre vett', quota: 1000, sea: [0.65, 0.88], night: 1.2 },
-  { name: 'Siste hal', sub: 'Herfra er det bare nedover', quota: 2200, sea: [0.85, 1.08], night: 1.42 },
+  { name: 'Skvulpefjorden', sub: 'Trygt. Nesten.', quota: 650, sea: [0.45, 0.65], night: 0.9 },
+  { name: 'Grådighetsbanken', sub: 'Mer fisk, mindre vett', quota: 1100, sea: [0.65, 0.88], night: 1.2 },
+  { name: 'Siste hal', sub: 'Herfra er det bare nedover', quota: 2000, sea: [0.85, 1.08], night: 1.42 },
 ];
 
 export type RouteId = 'fiskefelt' | 'vrak' | 'storm' | 'mysterium';

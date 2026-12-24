@@ -35,7 +35,7 @@ export class HostNet {
       if (m.m === 'hei') {
         if (l.pid >= 0) return;
         if (m.ver !== PROTOCOL) { this.raw(c, { m: 'nei', why: 'Dere har ulike versjoner av spillet. Last siden på nytt, begge to.' }); return; }
-        const key = String(m.key), gammel = [...this.links.values()].find((x) => x !== l && x.pid >= 0 && x.key === key && performance.now() - x.seen > 1500); if (gammel) this.drop(gammel.peer); // samme spiller kommer igjen før den gamle linja har dødd
+        const key = String(m.key), gammel = [...this.links.values()].find((x) => x !== l && x.pid >= 0 && x.key === key && performance.now() - x.seen > 600); if (gammel) this.drop(gammel.peer); // samme spiller kommer igjen før den gamle linja har dødd
         const used = new Set([...this.links.values()].map((x) => x.pid)), pid = [1, 2, 3].find((i) => !used.has(i));
         if (pid === undefined || this.h.full()) { this.raw(c, { m: 'nei', why: 'Båten er full. Det er plass til fire.' }); return; }
         l.pid = pid; l.key = key; this.raw(c, { m: 'hei', pid, ver: PROTOCOL }); this.h.join(pid, { name: String(m.profile?.name ?? ''), hat: m.profile?.hat }, key);

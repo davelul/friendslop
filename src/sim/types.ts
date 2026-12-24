@@ -91,7 +91,10 @@ export interface SelmerState {
   n: number; text: string; mood: 'rolig' | 'glad' | 'sur' | 'sjokk'; peker: 'baat' | 'kasse' | 'sjo' | null; look: Pid; valg: string[] | null; videre: boolean;
   steg: 'vent' | 'prat' | 'klubb' | 'kasse' | 'stang' | 'klar' | 'loss'; hitN: number; kastN: number; slagN: number; spisN: number; drept: number; lagt: number; fanget: Pid[]; loss: number;
 }
+/** Stemme som ikke er Selmer på brygga: han roper etter dere, radioen, inkassomannen. */
+export interface Rop { n: number; navn: string; t: string; m: SelmerState['mood']; kilde: 'selmer' | 'radio' | 'inkasso' }
 export interface GameState {
+  rop?: Rop | null;
   sel?: SelmerState | null; // bare på brygga
   crew?: number; // hvor mange kvoten og stampen er regnet for
   taxed?: number; // det inkassoen legger på fordi de har sett kassa
@@ -131,7 +134,7 @@ export type GameEvent =
   | { k: 'draug'; what: 'kommer' | 'avslort' | 'grep' | 'borte' }
   | { k: 'kr'; n: number; text: string }
   | { k: 'toast'; text: string; tone: 'bra' | 'ille' | 'rar' }
-  | { k: 'prat'; len: number; mood: SelmerState['mood']; p: Vec3 }
+  | { k: 'prat'; len: number; mood: SelmerState['mood']; p: Vec3; kilde?: Rop['kilde'] }
   | { k: 'phase'; phase: Phase };
 
 /** Fra eier til vert, 30 ganger i sekundet. */
@@ -158,4 +161,4 @@ export type HostMsg =
   | { m: 's'; s: Snapshot } | { m: 'g'; g: GameState } | { m: 'e'; e: GameEvent[] }
   | { m: 'o'; o: Order } | { m: 'oppdrag'; o: MissionView | null };
 export type ClientMsg = { m: 'hei'; profile: Profile; ver: number; key: string } | { m: 'i'; i: PlayerInput } | { m: 'c'; c: Cmd } | { m: 'ping' };
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;

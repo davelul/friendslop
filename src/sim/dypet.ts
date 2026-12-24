@@ -77,11 +77,12 @@ export class Deep {
     } else if (x.st === 2) { x.b = Math.max(0, x.b - dt * 2); x.a -= dt / 2; if (x.a <= -0.2) this.drop(x); }
     else { // inne i gapet
       this.slukt = Math.min(1, this.slukt + dt * 1.8); x.a = 1; x.b = Math.max(0.05, 1 - x.t * 1.6); b.v = scale(b.v, Math.exp(-3 * dt)); b.p[0] = lerp(b.p[0], x.p[0], dt * 3); b.p[2] = lerp(b.p[2], x.p[2], dt * 3);
-      const need = 7 + 4 * w.alive.length, out = x.n >= need; if (!out && x.t < 24) return;
+      const need = 7 + 4 * w.alive.length, out = x.n >= need; if (!out && Math.floor(x.t / 2.6) !== Math.floor((x.t - dt) / 2.6) && w.hold.length) { w.stealFish(); w.toast(w.rng.pick(['Magesyra tok en fisk. Slå fortere!', 'Den svelget en fisk til', 'Noe løste seg opp. Det var middagen']), 'ille'); }
+      if (!out && x.t < 24) return;
       const a = w.rng.range(0, 6.283); b.p[0] = x.p[0] + Math.cos(a) * 16; b.p[2] = x.p[2] + Math.sin(a) * 16; b.v = [Math.cos(a) * 9, 5.5, Math.sin(a) * 9]; this.slukt = 0.4;
       for (const p of w.alive) if (p.mode === 'dekk') w.push(p, [w.rng.range(-0.8, 0.8), 3.2, w.rng.range(-0.8, 0.8)], 1.1, -1);
       this.say(x, 'spytter'); w.emit({ k: 'splash', p: [...b.p], big: 7 }); x.st = 2; x.t = 0;
-      if (out) { w.toast('Den HARKET dere opp. Med litt ekstra', 'bra'); for (let i = 0; i < 2; i++) { const o = w.alive[0]; if (o) w.spawnCatch({ fish: null, loot: 'vrakgods', mut: null, kg: w.rng.range(6, 15) }, o, [w.rng.range(-0.3, 0.3), 1.4, w.rng.range(-0.4, 0.6)]); } }
+      if (out) { w.toast('Den HARKET dere opp. Med litt ekstra', 'bra'); { const o = w.alive[0]; if (o) w.spawnCatch({ fish: null, loot: 'vrakgods', mut: null, kg: w.rng.range(6, 15) }, o, [w.rng.range(-0.3, 0.3), 1.4, w.rng.range(-0.4, 0.6)]); } }
       else { const n = Math.ceil(w.hold.length / 3); for (let i = 0; i < n; i++) w.stealFish(); w.toast(n ? `Den spyttet ut båten og beholdt ${n} fisk` : 'Den spyttet dere ut. Dere smakte vondt', 'ille'); }
     }
   }

@@ -10,8 +10,9 @@ export type BoatKind = 'jolle' | 'sjark';
 export function rundt(def: BoatDef, fra: Vec3, til: Vec3): Vec3 {
   if (def.kind !== 'sjark') return til; const r = 0.27, hinder = def.boxes.filter((b) => b.max[1] > def.deckY + 0.3 && b.min[1] < def.deckY + 1);
   const sperret = (a: Vec3, b: Vec3) => { for (let i = 1; i < 24; i++) { const k = i / 24, x = a[0] + (b[0] - a[0]) * k, z = a[2] + (b[2] - a[2]) * k; if (hinder.some((h) => x > h.min[0] - r && x < h.max[0] + r && z > h.min[2] - r && z < h.max[2] + r)) return true; } return false; };
-  if (!sperret(fra, til)) return til; const bane = -(def.beam / 2 - 0.42);
-  if (Math.abs(fra[0] - bane) < 0.1) return [bane, fra[1], til[2]]; const inn: Vec3 = [bane, fra[1], fra[2]]; if (!sperret(fra, inn)) return inn;
+  if (!sperret(fra, til)) return til; const bane = (z: number) => -Math.min(def.beam / 2 - 0.42, Math.max(0.05, halfWidth(def, z) - 0.32)); // følger skroget, ellers sikter de utenfor ripa i baugen og blir stående
+  if (Math.abs(fra[0] - bane(fra[2])) < 0.14) { const z = fra[2] + clamp(til[2] - fra[2], -0.5, 0.5); return [bane(z), fra[1], z]; } const inn: Vec3 = [bane(fra[2]), fra[1], fra[2]]; if (!sperret(fra, inn)) return inn;
+  const k = hinder.find((q) => q.name === 'kasse')!; if (fra[2] > k.min[2] - r) return [fra[0], fra[1], k.max[2] + r + 0.15]; // vinsjen stenger framover på styrbord side av kassa
   const h = hinder.find((q) => q.name === 'styrhus')!; return [fra[0], fra[1], til[2] > fra[2] ? h.max[2] + r + 0.15 : h.min[2] - r - 0.15];
 }
 export interface Box { name: string; min: Vec3; max: Vec3 }

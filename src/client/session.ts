@@ -25,9 +25,10 @@ export class HostSession implements Session {
     const now = performance.now(); if (this.solo && (this.paused || document.hidden)) { this.last = now; return; } this.acc += Math.min(0.25, (now - this.last) / 1000); this.last = now; const w = this.world;
     while (this.acc >= DT) {
       this.acc -= DT; w.step(DT); this.prev = this.cur; this.cur = structuredClone(w.snapshot());
+      const ev = w.takeEvents(); if (ev.some((e) => e.k === 'phase')) { w.dirty = false; this.g = w.state(); this.net?.all({ m: 'g', g: this.g }); } // ny fase først, ellers kan en gjest havne på feil sted
       for (const o of w.takeOrders()) if (o.pid === 0) this.orders.push(o.o); else this.net?.send(o.pid, { m: 'o', o: o.o });
       for (const o of w.missionOut) if (o.pid === 0) this.mission = o.m; else this.net?.send(o.pid, { m: 'oppdrag', o: o.m }); w.missionOut = [];
-      const ev = w.takeEvents(); if (ev.some((e) => e.k === 'phase')) { w.dirty = false; this.g = w.state(); this.net?.all({ m: 'g', g: this.g }); } if (ev.length) { this.events.push(...ev); if (this.events.length > 200) this.events.splice(0, 100); this.net?.all({ m: 'e', e: ev }); }
+      if (ev.length) { this.events.push(...ev); if (this.events.length > 200) this.events.splice(0, 100); this.net?.all({ m: 'e', e: ev }); }
       this.stateT -= DT; if ((w.dirty && this.stateT <= 0) || this.stateT < -2) { w.dirty = false; this.stateT = 0.1; this.g = w.state(); this.net?.all({ m: 'g', g: this.g }); }
       if (w.n % 3 === 0) this.net?.all({ m: 's', s: this.cur }, true);
     }

@@ -33,7 +33,7 @@ class Beds {
 }
 
 export class GameAudio implements AudioApi {
-  private s: Synth | null = null; private beds!: Beds; private music!: Music; private vol = .7; private hidden = false; private acc = 1; private clockV: number | null = null;
+  private selSlag = 0; private musT = 0; private s: Synth | null = null; private beds!: Beds; private music!: Music; private vol = .7; private hidden = false; private acc = 1; private clockV: number | null = null;
   private voices: number[] = []; private lastAt = new Map<string, number>(); private lines = new Map<Pid, LineState>(); private prevHeel = 0; private heelV = 0; private creakT = 2; private flopT = 1; private ringT = 0; private heartT = 0; private whisperT = 2; private nightT = 6; private gullT = 8; private clickT = 0; private reelT = 0; private windT = 0; private bubT = 0; private near = 0; private boatAt: Vec3 = [0, 0, 0];
 
   /** ctx gis bare av lydtesten. I spillet lages den ved første klikk. */
@@ -94,7 +94,7 @@ export class GameAudio implements AudioApi {
         else if (e.what === 'au' || e.what === 'slipper') s.voice(o, t, 260, 130, .4, .7, ['ø', 'æ']); else if (e.what === 'mett') { s.voice(o, t, 70, 45, .5, .9, ['ø', 'o']); s.bubble(o, t + .4, 120, .5); } else if (e.what === 'treff') s.thunder(D, t); else if (e.what === 'svar') { s.hit(o, t, 'luft'); s.voice(o, t + .2, 210, 190, .8, .4, ['a', 'i']); } else s.hit(o, t, 'draug'); break;
       }
       case 'prat': { // Selmer mumler med værbitt selstemme, ei stavelse per femte bokstav
-        const o = at(e.p, .95, 16), n = Math.min(14, Math.round(e.len / 5)), m = e.mood === 'sjokk' ? 1.55 : e.mood === 'glad' ? 1.18 : e.mood === 'sur' ? .82 : 1; if (!this.ok('prat', n * .125, 1, .1)) break; const V = ['ø', 'a', 'o', 'u', 'æ', 'i'] as const;
+        const rad = e.kilde === 'radio', rar = rad && e.mood === 'sjokk', o = rad ? s.filt('bandpass', rar ? 700 : 1500, 1.1, boat(.95)) : at(e.p, .95, e.kilde === 'selmer' ? 60 : 16), n = Math.min(14, Math.round(e.len / 5)), m = rar ? .55 : e.kilde === 'inkasso' ? .7 : rad ? 1.25 : e.mood === 'sjokk' ? 1.55 : e.mood === 'glad' ? 1.18 : e.mood === 'sur' ? .82 : 1; if (!this.ok('prat', n * .125, 1, .1)) break; if (rad) { s.noise(boat(.5), t, { f: 2600, q: .6, a: .01, d: .16, g: .5 }); s.noise(boat(.3), t + .1, { f: 1900, q: .5, a: .05, hold: n * .125, d: .2, g: rar ? .3 : .16 }); s.noise(boat(.5), t + n * .125 + .15, { f: 2200, q: .6, a: .01, d: .12, g: .5 }); } const V = ['ø', 'a', 'o', 'u', 'æ', 'i'] as const;
         for (let i = 0; i < n; i++) { const f = 118 * m * rnd(.86, 1.2) * (i === n - 1 ? .8 : 1); s.voice(o, t + i * .125, f * 1.08, f * .9, rnd(.09, .15), .5, [V[Math.floor(Math.random() * 6)]!, V[Math.floor(Math.random() * 6)]!]); } if (e.mood === 'sur') s.noise(o, t + n * .125, { f: 500, f2: 240, q: 1, a: .02, d: .16, g: .22 }); break;
       }
       case 'hurt': if (this.ok('hurt' + e.pid, .3, 1, .18)) s.hurt(e.pid === me ? s.ui : boat(.6), t, e.pid); break;
@@ -124,11 +124,12 @@ export class GameAudio implements AudioApi {
 
   update(o: Upd, dt: number) {
     const s = this.s; if (!s) return; if (this.clockV === null && s.c.state !== 'running') return; const t = this.now(), { g } = o, b = o.s.boat, B = this.beds, land = g.phase === 'havn' || g.phase === 'tap' || g.phase === 'seier' || g.phase === 'lobby', calm = o.menu || land, line = o.line;
-    this.boatAt = b.p; this.music.run(t, o.menu || g.phase === 'havn' || g.phase === 'lobby' || g.phase === 'seier', g.phase === 'havn' || g.phase === 'seier' ? 'havn' : 'meny');
+    this.boatAt = b.p; const kai = g.phase === 'brygge', sel = g.sel; if (kai && sel) { const k = sel.slagN * 1000 + sel.hitN; if (k > this.selSlag) this.musT = t + (sel.slagN * 1000 > this.selSlag ? 7 : 1.6); this.selSlag = k; } // slår du Selmer, stopper trekkspillet
+    this.music.run(t, o.menu || (kai && t > this.musT) || g.phase === 'havn' || g.phase === 'lobby' || g.phase === 'seier', g.phase === 'havn' || g.phase === 'seier' ? 'havn' : 'meny');
     if (!calm) { this.reel(o, t, dt); this.around(o, t, dt); } else { this.lines.clear(); this.reelT = 0; }
     this.acc += dt; if (this.acc < .05) return; const step = this.acc; this.acc = 0;
     const set = (p: AudioParam, v: number, k = .15) => p.setTargetAtTime(v, t, k), sea = o.s.sea, st = o.s.storm, uw = o.underwater && !calm, natt = g.phase === 'natt' && !calm;
-    set(s.muffle.frequency, uw ? 420 : 18000, uw ? .05 : .12); set(B.deep.gain, uw ? .09 : 0, .1); set(s.music.gain, calm ? (o.menu ? .5 : .42) : natt ? .5 : 0, calm ? .8 : .5);
+    set(s.muffle.frequency, uw ? 420 : 18000, uw ? .05 : .12); set(B.deep.gain, uw ? .09 : 0, .1); set(s.music.gain, calm ? (o.menu ? .5 : .42) : kai ? (t < this.musT ? 0 : .2) : natt ? .5 : 0, kai && t < this.musT ? .03 : calm ? .8 : .5);
     set(B.sea.gain, ((calm ? .1 : .13) + sea * .2 * (calm ? .5 : 1)) * .34, .5); set(B.seaF.frequency, 300 + sea * 520 + st * 300, .5); set(B.wash.gain, (.05 + sea * .16 * (calm ? .5 : 1)) * .45, .5);
     set(B.rain.gain, st ** 1.6 * (calm ? .016 : .045), .6); if ((this.windT -= step) < 0) { this.windT = rnd(.8, 2.4); const w = rnd(.55, 1), lvl = (.03 + sea * .06 + st * .2) * (calm ? .4 : 1); set(B.wind.gain, lvl * w, .9); set(B.windF.frequency, 260 + 420 * w * (.5 + st), 1); set(B.howl.gain, st * st * w * (calm ? .06 : .32), .8); set(B.howlF.frequency, 420 + 520 * w, 1.1); }
     const dx = b.p[0] - o.ear[0], dz = b.p[2] - o.ear[2], bd = Math.hypot(dx, dz), thr = Math.abs(b.throttle), up = g.upgrades.naboensmotor ?? 0, run = b.engine && !o.menu && !land;
