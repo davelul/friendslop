@@ -1,6 +1,6 @@
 import { type Rogue, type Sea } from './waves';
 import { Boat, type Load, type Pull } from './boat';
-import { halfWidth, insideHull } from './boats';
+import { halfWidth, insideHull, holdMax } from './boats';
 import {
   BIG_FISH_KG, HATS, FISH, FISH_IDS, MISSIONS, REGIONS, SHOP, UPGRADES, UPGRADE_IDS, fishTitle, MUTATIONS,
   type FishDef, type LootId, type MissionId, type Mutation, type RouteId, type ShopId, type UpgradeId,
@@ -22,6 +22,7 @@ interface Line {
   s: LineState; power: number; dir: number; p: Vec3; v: Vec3; wait: number; win: number;
   fish: FishDef | null; loot: LootId | null; mut: Mutation | null; kg: number; stam: number; surge: number; next: number; ten: number; slack: number; d: number; ang: number; land: number; spot: Spot | null; age: number; jig: number; sAge: number;
 }
+const TUB = -2;
 interface Item extends Omit<ItemSnap, 'by'> { by: Pid | -1; v: Vec3; r: number; flop: number; age: number; catcher: string; hot: number; hitT: number; night: boolean; bite: number; thrower: Pid | -1; slip: number }
 interface P {
   info: PInfo; key: string; mode: PMode; p: Vec3; yaw: number; pitch: number; speed: number; tool: Tool; use: boolean; carry: number; helm: boolean;
@@ -36,14 +37,15 @@ export class World {
   phase: Phase = 'lobby'; phaseEnd = 0; private phaseLen = 1; region = 0; leg = 0; overtime = 0; cash = 0; earned = 0; caught = 0; lives = 0;
   route: RouteId = 'fiskefelt'; up: Partial<Record<UpgradeId, number>> = {}; spots: Spot[] = []; harbor: HarborState | null = null; awards: Award[] = [];
   best: { title: string; kr: number } | null = null; mystery: 'gull' | 'draug' | 'miner' | null = null; allDeadT = 0; bait = 0; extraLives = 0;
-  private id = 1; private v = 1; private sunk = 0; private rightN = 0; private evT = 40; private lastEv = ''; private rogue: Rogue | null = null; private thief: { p: Vec3; yaw: number; st: 'kommer' | 'sitter' | 'flyr'; t: number; item: number; fish?: FishDef['id'] } | null = null; private crate: Vec3 | null = null; private crateT = 25; private crates = 0; private stim = 0; private leakT = 0; private unionN = 0; private taxed = 0; private nightStep = 0; private stallT = 60; private gullRight = 0; private draugT = 1e9; private thunderT = 20; private winchT = 0; private voteT = 0; private spotId = 1; departed = false;
+  private id = 1; private v = 1; private sunk = 0; private rightN = 0; private evT = 40; private lastEv = ''; private rogue: Rogue | null = null; private thief: { p: Vec3; yaw: number; st: 'kommer' | 'sitter' | 'flyr'; t: number; item: number; fish?: FishDef['id']; loot?: Item } | null = null; private crate: Vec3 | null = null; private crateT = 25; private crates = 0; private stim = 0; private leakT = 0; private unionN = 0; private taxed = 0; private nightStep = 0; private stallT = 60; private gullRight = 0; private draugT = 1e9; private thunderT = 20; private winchT = 0; private voteT = 0; private spotId = 1; departed = false;
   constructor(seed: number, public solo = false) {
     this.seed = seed; this.rng = new Rng(seed); this.waves = makeWaves(seed); this.boat = new Boat('jolle');
   }
 
   // ---------- spillere ----------
   join(pid: Pid, pr0: Profile, key: string) {
-    const pr: Profile = { name: pr0.name, hat: pr0.hat in HATS ? pr0.hat : 'ingen' };
+    let nm = clean(pr0.name); for (let i = 2; [...this.players.values()].some((p) => p.key !== key && p.info.name === nm); i++) nm = `${clean(pr0.name).slice(0, 12)} ${i}`;
+    const pr: Profile = { name: nm, hat: pr0.hat in HATS ? pr0.hat : 'ingen' };
     const sq = this.players.get(pid); if (sq && sq.key !== key) { let id = 100; while (this.players.has(id)) id++; this.players.delete(pid); sq.info.id = id; this.players.set(id, sq); } // plassen er opptatt av en som falt av
     const old = [...this.players.values()].find((p) => p.key === key && !p.info.online);
     if (old) { this.players.delete(old.info.id); for (let c = 0; c < 4 && this.online.some((o) => o.info.color === old.info.color); c++) old.info.color = c; old.info.id = pid; old.info.online = true; old.info.name = clean(pr.name); old.info.hat = pr.hat; this.players.set(pid, old); old.n = 0; old.ack = -1; if (old.mode === 'maake') this.order(old, { mode: 'maake', p: old.p, push: [0, 0, 0], down: 0 }); else this.enter(old); if (this.running && old.mission) this.missionOut.push({ pid, m: { id: old.mission, n: old.mN, done: old.mDone } }); this.dirty = true; return; }
@@ -110,7 +112,7 @@ export class World {
     if (c.k === 'buy') { if (!c.s || c.s === this.leg + (this.harbor?.stage ?? '')) this.buy(c.id); return; }
     if (!this.running) return;
     if (p.mode === 'maake') { this.gullCmd(p, c); return; }
-    if (c.k === 'honk') { if (this.t - p.honkT > 0.35) { p.honkT = this.t; p.info.stats.honks++; this.progress(p, 'tut'); this.emit({ k: 'honk', pid, p: this.wpos(p) }); if (this.thief && this.thief.st !== 'flyr' && dist(this.thief.p, this.wpos(p)) < 16) this.shoo(); this.draugT -= 1.5; } return; }
+    if (c.k === 'honk') { if (this.t - p.honkT > 0.35) { p.honkT = this.t; p.info.stats.honks++; this.progress(p, 'tut'); this.emit({ k: 'honk', pid, p: this.wpos(p) }); if (this.thief && dist(this.thief.p, this.wpos(p)) < 16) { const h = this.thief, l = h.loot; if (h.st !== 'flyr') this.shoo(); else if (l && h.t < 1.8) { h.loot = h.fish = undefined; l.frame = 'b'; l.by = -1; l.p = [0, this.boat.def.deckY + 2.4, 0.3]; l.v = [0, 0, 0]; l.age = 0; this.items.push(l); this.toast('Den mistet fisken. Rett i dekk', 'bra'); this.emit({ k: 'squawk', pid: -1, p: h.p }); } } this.draugT -= 1.5; } return; }
     if (this.draug?.st === 'grep' && this.draug.victim === pid && c.k === 'swing') { if (this.t - p.swingT > 0.09) { p.swingT = this.t; this.draug.free += 0.15; if (this.draug.free >= 1) { this.toast(`${p.info.name} vred seg løs`, 'bra'); this.hitDraug(1, [Math.sin(p.yaw) * -1, 0, Math.cos(p.yaw) * -1], p); } } return; }
     if (p.down > 0) return;
     if (c.k === 'kasse') { this.openCrate(p); return; }
@@ -131,7 +133,7 @@ export class World {
       case 'store': {
         const it = this.carried(p), st = this.boat.def.stations.find((s) => s.id === 'kasse');
         if (it && st && it.kind !== 'mine') {
-          if (it.kg > this.boat.def.holdKg) { this.toast('Den er større enn stampen', 'rar'); break; } if (this.hold.length >= this.boat.def.holdN) { this.toast('Stampen er stappfull', 'rar'); break; }
+          if (it.kg > this.boat.def.holdKg) { this.toast('Den er større enn stampen', 'rar'); break; } if (this.hold.length >= holdMax(this.boat.def, this.crew)) { this.toast('Stampen er stappfull', 'rar'); break; }
         }
         if (it && st && it.kind !== 'mine' && dist(p.p, [st.pos[0], p.p[1], st.pos[2]]) < st.radius + 0.4) { this.items = this.items.filter((i) => i !== it); this.hold.push(it); p.carry = 0; this.emit({ k: 'hit', p: this.wpos(p), by: pid, what: 'luft' }); }
         break;
@@ -240,7 +242,8 @@ export class World {
   private clubItem(it: Item, p: P) {
     if (it.kind === 'mine') { it.fuse = 0.05; return; }
     if (it.mut === 'eksplosiv' && it.alive) { this.explode(this.ipos(it), 0.55, p.info.id); it.mut = null; it.value = Math.round(it.value * 0.6); it.alive = false; it.stun = true; return; }
-    this.stun(it); it.v = [this.rng.range(-0.5, 0.5), 1, this.rng.range(-0.5, 0.5)];
+    const st = this.boat.def.stations.find((x) => x.id === 'kasse'), fresh = it.alive; this.stun(it); it.v = [this.rng.range(-0.5, 0.5), 1, this.rng.range(-0.5, 0.5)];
+    if (fresh && it.kind === 'fisk' && it.frame === 'b' && it.kg < 6 && st && !this.lvl('kjedelyn') && distXZ(it.p, st.pos) < 2.6 && this.hold.length < holdMax(this.boat.def, this.crew)) { this.items = this.items.filter((i) => i !== it); this.hold.push(it); this.toast('Klask! Rett i stampen', 'bra'); return; } // småfisk trenger ikke bæres
     const n = this.lvl('kjedelyn'); if (!n) return;
     const from = this.ipos(it), hit: Vec3[] = [];
     for (const o of this.items) if (o !== it && o.by < 0 && o.frame === 'b' && o.alive && dist(o.p, it.p) < 1.6 + n) { this.stun(o); hit.push(this.ipos(o)); }
@@ -497,7 +500,7 @@ export class World {
   private crew = 1;
   get quota() { const o = this.overtime; return Math.round((REGIONS[Math.min(2, this.region)]!.quota * (1 + 0.33 * (this.crew - 1)) * Math.pow(1.55, o) + this.taxed) / 10) * 10; }
   startLeg() {
-    this.leg++; this.crew = this.crewN; this.taxed = Math.min(this.cash * 0.6, REGIONS[Math.min(2, this.region)]!.quota * (1 + 0.33 * (this.crewN - 1)) * 0.8); /* inkassoen har sett kassa */ this.evT = 38; this.lastEv = ''; this.setRogue(null); this.thief = null; this.crate = null; this.crateT = 22; this.crates = 0; this.stim = this.leakT = this.unionN = this.nightStep = 0; this.items = []; this.hold = []; this.draug = null; this.harbor = null; this.departed = false; this.sunk = 0; this.winchT = 0; this.allDeadT = 0; this.rightN = 0;
+    this.leg++; this.crew = this.crewN; this.taxed = Math.min(this.cash * 0.4, REGIONS[Math.min(2, this.region)]!.quota * (1 + 0.33 * (this.crewN - 1)) * 0.5); /* inkassoen har sett kassa */ this.evT = 38; this.lastEv = ''; this.setRogue(null); this.thief = null; this.crate = null; this.crateT = 22; this.crates = 0; this.stim = this.leakT = this.unionN = this.nightStep = 0; this.items = []; this.hold = []; this.draug = null; this.harbor = null; this.departed = false; this.sunk = 0; this.winchT = 0; this.allDeadT = 0; this.rightN = 0;
     this.lives = (this.solo || this.crewN === 1 ? 2 : 1) + this.extraLives; this.extraLives = 0;
     this.mystery = this.route === 'mysterium' ? this.rng.pick(['gull', 'draug', 'miner'] as const) : null;
     this.boat.reset([0, 0, 0], 0); this.spots = []; const n = 5; for (let i = 0; i < n; i++) this.addSpot(i);
@@ -518,7 +521,7 @@ export class World {
     let total = 0; const sale: SaleLine[] = got.map((i, n) => { const combo = 1 + Math.min(1, n * 0.05), kr = Math.round(i.value * combo * f); total += kr; const o = [...this.players.values()].find((p) => p.info.name === i.catcher); if (o) o.info.stats.kr += kr; return { title: i.fish ? fishTitle(i.fish, i.mut) : 'Vrakgods', kg: i.kg, kr, combo, rarity: i.fish ? FISH[i.fish].rarity : 1, fish: i.fish, mut: i.mut, by: i.catcher }; });
     const bonus: HarborState['bonus'] = []; if (reason === 'kai' && this.phase === 'natt') bonus.push({ text: 'Overtidstillegg natt', kr: 60 + 60 * this.region }); if (got.length >= 10) bonus.push({ text: 'Mengderabatt, men motsatt', kr: 10 * got.length }); if (reason === 'kai' && this.boat.hull > 0.98) bonus.push({ text: 'Båten er hel. Mistenkelig', kr: 40 });
     for (const b of bonus) total += b.kr; const before = this.cash; this.cash += total; this.earned += total; const q = this.quota;
-    this.harbor = { stage: 'salg', sale, bonus, total, cashBefore: before, quota: q, offers: [], routes: [], shop: [], bought: [], votes: {}, reason };
+    this.harbor = { stage: 'salg', sale, bonus, total, cashBefore: before, quota: q, taxed: Math.round(this.taxed), offers: [], routes: [], shop: [], bought: [], votes: {}, reason };
     this.setRogue(null); this.thief = null; this.crate = null; this.items = []; this.hold = []; this.draug = null; this.voteT = 0; this.bait = 0; this.boat.reset([0, 0, 0], 0); this.sunk = 0;
     for (const p of this.players.values()) { p.line = null; p.carry = 0; p.helm = false; this.place(p); } this.setPhase('havn', 1e6);
   }
@@ -606,22 +609,26 @@ export class World {
     const b = this.boat, r = this.rng; if (this.stim > 0) { this.stim -= dt; if (r.chance(dt * 9)) { const a = r.range(0, 6.28), d = r.range(3, 13), x = b.p[0] + Math.cos(a) * d, z = b.p[2] + Math.sin(a) * d; this.emit({ k: 'splash', p: [x, waterHeight(this.waves, x, z, this.t, this.sea), z], big: 0.35 }); } }
     if (this.leakT > 0) { this.leakT -= dt; b.waterKg += b.def.capacity * 0.02 * dt; }
     // Brottsjø
-    const w = this.rogue; if (w) {
-      const u = w.dx * b.p[0] + w.dz * b.p[2], was = w.d; this.setRogue({ ...w, d: w.d + 8.5 * dt }); if (w.d > u + 75) this.setRogue(null);
-      if (was < u && was + 8.5 * dt >= u && !b.capsized) {
-        const side = this.broad(w), a = Math.abs(side), k = w.h / 2; b.waterKg += b.def.capacity * (0.04 + 0.3 * a * a) * k * (1 - 0.3 * Math.min(2, this.lvl('flytekork'))); this.emit({ k: 'brott', what: 'treff', side });
-        for (const p of this.alive) if (p.mode === 'dekk' && a > 0.45) this.push(p, [-Math.sign(side) * 2.2 * a, 1.2, 0], 0.6, -1); for (const i of this.items) if (i.frame === 'b' && i.by < 0) i.v = add(i.v, [-Math.sign(side) * 1.6 * a, 2.2, 0]);
-        const f = qrot(b.q, [0, 0, -1]), bow = a < 0.45 && f[0] * w.dx + f[2] * w.dz < 0;
-        this.toast(bow ? 'Rett i baugen. Som om dere kunne dette' : a < 0.45 ? 'Den tok dere bakfra. Flaks teller ikke' : 'Bredsiden til. ØS!', bow ? 'bra' : a < 0.45 ? 'rar' : 'ille'); if (bow) this.money(30 + 20 * this.region, 'Sjømannskap');
+    const w = this.rogue && { ...this.rogue, d: this.rogue.d + 8.5 * dt }; if (w) {
+      const u = w.dx * b.p[0] + w.dz * b.p[2]; this.setRogue(w.d > u + 75 ? null : w);
+      if (w.d >= u && !w.hit) { // treffer en gang, samme hvilken vei båten kjører
+        w.hit = true; if (!b.capsized) {
+          const f = qrot(b.q, [0, 0, -1]), raw = this.broad(w), stern = f[0] * w.dx + f[2] * w.dz > 0, bow = Math.abs(raw) < 0.5 && !stern, aft = Math.abs(raw) < 0.5 && stern;
+          const side = aft ? (raw < 0 ? -0.65 : 0.65) : raw, a = Math.abs(side), k = Math.min(1.1, w.h / 2.2); b.waterKg += b.def.capacity * (0.04 + 0.3 * a * a) * k * (1 - 0.3 * Math.min(2, this.lvl('flytekork'))); this.emit({ k: 'brott', what: 'treff', side: raw });
+          if (!bow) { const push: Vec3 = aft ? [0, 1.2, -1.6] : [-Math.sign(side) * 2.2 * a, 1.2, 0]; for (const p of this.alive) if (p.mode === 'dekk') this.push(p, push, 0.6, -1); }
+          for (const i of this.items) if (i.frame === 'b' && i.by < 0) i.v = add(i.v, [aft ? 0 : -Math.sign(side) * 1.6 * a, 2.2, 0]);
+          this.toast(bow ? 'Rett i baugen. Som om dere kunne dette' : aft ? 'Den tok dere bakfra. ØS!' : 'Bredsiden til. ØS!', bow ? 'bra' : 'ille'); if (bow) this.money(30 + 20 * this.region, 'Sjømannskap');
+        }
       }
     }
     // Tyvmåka
     const h = this.thief; if (h) {
-      h.t += dt; const it = this.items.find((i) => i.id === h.item); if (h.st !== 'flyr' && (!it || it.by >= 0 || it.frame !== 'b')) this.shoo();
+      h.t += dt; const tub = h.item === TUB, st = b.def.stations.find((x) => x.id === 'kasse'), it = tub ? this.hold[this.hold.length - 1] : this.items.find((i) => i.id === h.item);
+      if (h.st !== 'flyr' && (!it || (!tub && (it.by >= 0 || it.frame !== 'b')))) this.shoo();
       if (h.st === 'flyr') { h.p = add(h.p, [-Math.sin(h.yaw) * 9 * dt, 4.5 * dt, -Math.cos(h.yaw) * 9 * dt]); if (h.t > 5) this.thief = null; }
       else if (it) {
-        const g = add(this.ipos(it), [0, it.r, 0]), d = sub(g, h.p), l = Math.hypot(...d); if (h.st === 'kommer') { h.yaw = Math.atan2(-d[0], -d[2]); h.p = add(h.p, scale(d, Math.min(1, (8.5 * dt) / Math.max(l, 0.01)))); if (l < 0.4) { h.st = 'sitter'; h.t = 0; this.emit({ k: 'squawk', pid: -1, p: h.p }); } }
-        else { h.p = g; if (h.t > 5) { h.st = 'flyr'; h.t = 0; h.fish = it.fish; this.items = this.items.filter((i) => i !== it); this.toast(`Måka tok ${it.fish ? FISH[it.fish].name.toLowerCase() : 'fangsten'} til ${it.value} kr. Den så deg i øynene`, 'ille'); this.emit({ k: 'squawk', pid: -1, p: h.p }); } }
+        const g = tub && st ? b.toWorld([st.pos[0], b.def.deckY + 0.62, st.pos[2]]) : add(this.ipos(it), [0, it.r, 0]), d = sub(g, h.p), l = Math.hypot(...d); if (h.st === 'kommer') { h.yaw = Math.atan2(-d[0], -d[2]); h.p = add(h.p, scale(d, Math.min(1, (8.5 * dt) / Math.max(l, 0.01)))); if (l < 0.4) { h.st = 'sitter'; h.t = 0; this.emit({ k: 'squawk', pid: -1, p: h.p }); } }
+        else { h.p = g; if (h.t > 5) { h.st = 'flyr'; h.t = 0; h.fish = it.fish; h.loot = it; if (tub) this.hold.pop(); else this.items = this.items.filter((i) => i !== it); this.toast(`Måka stakk med ${it.fish ? FISH[it.fish].name.toLowerCase() : 'fangsten'} til ${it.value} kr. TUT, så mister den den!`, 'ille'); this.emit({ k: 'squawk', pid: -1, p: h.p }); } }
       }
     }
     if (!this.departed) return;
@@ -631,13 +638,14 @@ export class World {
       for (let i = 0; i < 20; i++) { const a = r.range(0, 6.28), d = r.range(42, 75), x = b.p[0] + Math.cos(a) * d, z = b.p[2] + Math.sin(a) * d; if (Math.hypot(x, z) > 380 || (x > -18 && z > -40)) continue; this.crate = [x, 0, z]; this.crates++; this.toast('En kasse med utstyr driver forbi. Se etter flagget', 'bra'); break; }
       this.crateT = 8;
     }
-    if (b.capsized || this.sunk || (this.evT -= dt) > 0) return; const night = this.phase === 'natt'; this.evT = r.range(30, 46) * (night ? 0.85 : 1);
+    if (b.capsized || this.sunk || (this.evT -= dt) > 0) return; if (this.draug?.st === 'grep' || (this.alive.length === 1 && this.alive[0]!.line?.s === 'kamp')) { this.evT = 6; return; } // en ting om gangen
+    const night = this.phase === 'natt'; this.evT = r.range(30, 46) * (night ? 0.85 : 1);
     const loot = this.items.filter((i) => i.kind === 'fisk' && i.by < 0 && i.frame === 'b' && !i.alive && i.kg < 14);
-    const ev = r.weighted(['brott', 'tyv', 'stim', 'lekk'] as const, (e) => (e === this.lastEv ? 0.25 : 1) * (e === 'brott' ? 2 + this.region + (night ? 1 : 0) : e === 'tyv' ? (loot.length && !night ? 4 : 0) : e === 'stim' ? 2 : 1.4)); this.lastEv = ev;
+    const ev = r.weighted(['brott', 'tyv', 'stim', 'lekk'] as const, (e) => (e === this.lastEv ? 0.25 : 1) * (e === 'brott' ? 2 + this.region + (night ? 1 : 0) : e === 'tyv' ? ((loot.length || this.hold.length) && !night ? 3.5 : 0) : e === 'stim' ? 2 : 1.4)); this.lastEv = ev;
     if (ev === 'stim') { this.stim = 20; this.toast('STIM UNDER BÅTEN! Snøret uti, nå', 'bra'); }
     else if (ev === 'lekk') { this.leakT = 14; b.waterKg += b.def.capacity * 0.06; this.emit({ k: 'leak' }); this.toast('Noe gnagde hull i båten. ØS!', 'ille'); }
-    else if (ev === 'tyv') { const a = r.range(0, 6.28); this.thief = { p: add(b.p, [Math.cos(a) * 26, 12, Math.sin(a) * 26]), yaw: 0, st: 'kommer', t: 0, item: r.pick(loot).id }; this.toast('MÅKE! Tut (G) eller klubb den før den tar fisken', 'ille'); }
-    else { const a = r.range(0, 6.28), dx = Math.cos(a), dz = Math.sin(a); this.setRogue({ dx, dz, d: dx * b.p[0] + dz * b.p[2] - 78, c: -dz * b.p[0] + dx * b.p[2], h: [1.3, 1.8, 2.3][Math.min(2, this.region)]! * (this.storm > 0.6 ? 1.1 : 1) }); const s = this.broad(this.rogue!), front = qrot(b.q, [0, 0, -1]), f = front[0] * dx + front[2] * dz; this.emit({ k: 'brott', what: 'kommer', side: s }); this.toast(`BROTTSJØ ${Math.abs(s) < 0.5 ? (f < 0 ? 'FORFRA! Hold den der' : 'BAKFRA! Snu baugen mot den') : s < 0 ? 'FRA BABORD! Sving babord, møt den med baugen' : 'FRA STYRBORD! Sving styrbord, møt den med baugen'}`, 'ille'); }
+    else if (ev === 'tyv') { const a = r.range(0, 6.28); this.thief = { p: add(b.p, [Math.cos(a) * 26, 12, Math.sin(a) * 26]), yaw: 0, st: 'kommer', t: 0, item: loot.length ? r.pick(loot).id : TUB }; this.toast('MÅKE! Tut (G) eller klubb den før den tar fisken', 'ille'); }
+    else { const a = r.range(0, 6.28), dx = Math.cos(a), dz = Math.sin(a); this.setRogue({ dx, dz, d: dx * b.p[0] + dz * b.p[2] - 78, c: -dz * b.p[0] + dx * b.p[2], h: [1.9, 2.3, 2.7][Math.min(2, this.region)]! * (this.storm > 0.6 ? 1.1 : 1) }); const s = this.broad(this.rogue!), front = qrot(b.q, [0, 0, -1]), f = front[0] * dx + front[2] * dz; this.emit({ k: 'brott', what: 'kommer', side: s }); this.toast(`BROTTSJØ ${Math.abs(s) < 0.5 ? (f < 0 ? 'FORFRA! Hold den der' : 'BAKFRA! Snu, nå') : s < 0 ? 'FRA BABORD! Sving babord, møt den med baugen' : 'FRA STYRBORD! Sving styrbord, møt den med baugen'}`, 'ille'); }
   }
   /** Hvor mye av siden båten viser til bølgen. Minus: den kommer fra babord. */
   private broad(w: Rogue) { const s = qrot(this.boat.q, [1, 0, 0]); return -(s[0] * w.dx + s[2] * w.dz); }
@@ -673,7 +681,7 @@ export class World {
     return { hk: Math.round(this.hold.reduce((a, i) => a + i.kg, 0)), n: this.n, t: this.t, sea: this.sea, day: this.day, storm: this.storm, boat: { p: b.p, q: b.q, water: clamp(b.fill, 0, 1), hull: b.hull, engine: b.engine, throttle: b.throttle, rudder: b.rudder, capsized: b.capsized, right: b.righting > 0 ? 1 : this.rightN, heel: b.heel, hold: this.hold.length }, pl, ln, it, dr, rw: this.rogue, tv: this.thief && { p: this.thief.p, yaw: this.thief.yaw, st: this.thief.st, fish: this.thief.fish }, ka: this.crate };
   }
   state(): GameState {
-    return { nattpris: this.phase === 'natt' ? this.nightMul : 1, departed: this.departed, v: this.v++, phase: this.phase, phaseEnd: this.phaseEnd, seed: this.seed, region: this.region, leg: this.leg, overtime: this.overtime, cash: this.cash, quota: this.harbor?.stage === 'salg' ? this.harbor.quota : this.quota, boat: this.boat.kind, lives: this.lives, route: this.route, upgrades: { ...this.up }, players: [...this.players.values()].map((p) => ({ ...p.info, stats: { ...p.info.stats } })), spots: this.spots.map((s) => ({ ...s })), harborPos: [0, 0, 0], harbor: this.harbor ? structuredClone(this.harbor) : null, awards: this.awards, caught: this.caught, best: this.best, earned: this.earned };
+    return { crew: this.crew, taxed: Math.round(this.taxed), nattpris: this.phase === 'natt' ? this.nightMul : 1, departed: this.departed, v: this.v++, phase: this.phase, phaseEnd: this.phaseEnd, seed: this.seed, region: this.region, leg: this.leg, overtime: this.overtime, cash: this.cash, quota: this.harbor?.stage === 'salg' ? this.harbor.quota : this.quota, boat: this.boat.kind, lives: this.lives, route: this.route, upgrades: { ...this.up }, players: [...this.players.values()].map((p) => ({ ...p.info, stats: { ...p.info.stats } })), spots: this.spots.map((s) => ({ ...s })), harborPos: [0, 0, 0], harbor: this.harbor ? structuredClone(this.harbor) : null, awards: this.awards, caught: this.caught, best: this.best, earned: this.earned };
   }
   takeEvents() { const e = this.events; this.events = []; return e; }
   takeOrders() { const o: { pid: Pid; o: Order }[] = []; for (const p of this.players.values()) { for (const x of p.orders) o.push({ pid: p.info.id, o: x }); p.orders = []; } return o; }

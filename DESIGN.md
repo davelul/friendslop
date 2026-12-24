@@ -24,3 +24,9 @@ Alt ugjennomsiktig tegnes først. Båtmodellen har et usynlig lokk ved ripa (`co
 ## Et forløp
 Lobby, så tre farvann. Hvert farvann: dag (ca. 4 min), kveld (1 min: hjem eller bli ute), natt (3,5 min, dobbel pris, storm, Draugen), havn (salg, kvote, 1 av 3 oppgraderinger, butikk, rute). Ikke nok penger til kvoten betyr at inkassoen tar båten.
 Etter seier kan man fortsette på overtid i det uendelige.
+
+## Hendelser til sjøs
+`World.stepEvents` trekker en hendelse hvert halve minutt: brottsjø, tyvmåke, stim eller lekkasje. Den venter hvis noen er grepet av Draugen eller en ensom spiller kjemper med fisk. Brottsjøen er en `Rogue` som henger på bølgelista, så båt, vannhøyde og shader bruker samme formel (`rogueY`). Den treffer nøyaktig en gang. Baugen gir penger, siden og hekken gir vann.
+
+## Kvote
+Mannskapet telles ved avgang og låses for turen. Inkassoen legger på 40 % av det som er spart, med tak.

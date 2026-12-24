@@ -62,12 +62,14 @@ export interface SaleLine { title: string; kg: number; kr: number; combo: number
 export interface Award { title: string; name: string; text: string }
 export type HarborStage = 'salg' | 'oppgradering' | 'butikk' | 'rute';
 export interface HarborState {
-  stage: HarborStage; sale: SaleLine[]; bonus: { text: string; kr: number }[]; total: number; cashBefore: number; quota: number;
+  stage: HarborStage; sale: SaleLine[]; taxed?: number; bonus: { text: string; kr: number }[]; total: number; cashBefore: number; quota: number;
   offers: UpgradeId[]; routes: RouteId[]; shop: ShopId[]; bought: ShopId[];
   votes: Record<number, number>; // pid -> valgt indeks i offers/routes, eller -1 = klar i salg/butikk
   reason: 'kai' | 'slept' | 'sank' | 'dode';
 }
 export interface GameState {
+  crew?: number; // hvor mange kvoten og stampen er regnet for
+  taxed?: number; // det inkassoen legger på fordi de har sett kassa
   nattpris?: number; // hva fisken ganges med akkurat nå
   departed?: boolean; // har vært ute av havna denne turen
   v: number; phase: Phase; phaseEnd: number; // vertens tid

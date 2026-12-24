@@ -1,6 +1,6 @@
 // HUD i spill. update() kalles hver bilderute, så alt går via B-klassen som bare rører DOM ved endring.
 import type { HudData } from './api';
-import { BOATS } from '../sim/boats';
+import { BOATS, holdMax } from '../sim/boats';
 import { MISSIONS, PLAYER_COLORS, REGIONS } from '../sim/content';
 import { icon } from './art';
 import { B, b, clock, h, kg, kick, kr, num } from './dom';
@@ -25,7 +25,7 @@ const HTML = `
   <div class="kvote"><p><b class="kasse-kr"></b><span class="av-kr"></span></p><div class="stang"><i class="dekk"></i><i class="har"></i></div><small class="ombord"></small></div><div class="pluss"></div>
 </section>
 <section class="oppdrag"><small>Hemmelig</small><p></p><span></span></section>
-<div class="kompass"><div class="band"></div><i class="pil"></i><div class="fyr"><span>${icon('havn')}</span></div><small class="havnavstand"></small></div><div class="felt"></div>
+<div class="kompass"><div class="band"></div><i class="pil"></i><div class="fyr"><span>${icon('havn')}</span></div><small class="havnavstand"></small></div><div class="felt"></div><div class="brott"><i></i><b></b></div>
 <ul class="folk"></ul>
 <section class="kropp-båt">
   <svg class="lodd" viewBox="0 0 200 200">
@@ -54,7 +54,7 @@ export class Hud {
     hurt: this.q('.hurt'), low: this.q('.lavt'), sea: this.q('.skygge.vann'), draug: this.q('.skygge.draug'), sikte: this.q('.sikte'), lad: this.q('.lading'), ladF: this.q('.lading .fyll'),
     napp: this.q('.napp'), kamp: this.q('.kamp'), kF: this.q('.kamp .fyll'), nål: this.q('.kamp .nål'), ord: this.q('.ord'), dist: this.q('.dist'), klepp: this.q('.klepp'), kleppT: this.q('.klepp span'), kleppF: this.q('.klepp i'),
     seddel: this.q('.seddel'), sted: this.q('.sted'), fase: this.q('.fase'), fik: this.q('.fase .ik'), tid: this.q('.tid'), til: this.q('.til'), har: this.q('.kasse-kr'), av: this.q('.av-kr'), fHar: this.q('.har'), fDekk: this.q('.dekk'), omb: this.q('.ombord'), kvote: this.q('.kvote'),
-    opp: this.q('.oppdrag'), oppT: this.q('.oppdrag p'), oppN: this.q('.oppdrag span'), band: this.q('.band'), fyr: this.q('.fyr'), havn: this.q('.havnavstand'), felt: this.q('.felt'), komp: this.q('.kompass'), folk: this.q('.folk'),
+    opp: this.q('.oppdrag'), oppT: this.q('.oppdrag p'), oppN: this.q('.oppdrag span'), band: this.q('.band'), fyr: this.q('.fyr'), havn: this.q('.havnavstand'), felt: this.q('.felt'), br: this.q('.brott'), brI: this.q('.brott i'), brB: this.q('.brott b'), komp: this.q('.kompass'), folk: this.q('.folk'),
     båt: this.q('.båt'), inni: this.q('.inni'), hus: this.q('.hus'), lodd: this.q('.kropp-båt'), v: this.q('.v dd'), vb: this.q('.v'), s: this.q('.s dd'), sb: this.q('.s'), l: this.q('.l dd'), k: this.q('.k dd'), kb: this.q('.k'), m: this.q('.m dd'), mb: this.q('.m'),
     tips: this.q('.tips'), hp: this.q('.hp'), hpF: this.q('.hp i'), luft: this.q('.luft'), luftF: this.q('.luft i'), ekko: this.q('.ekko'), pris: this.q('.prislapp'), prisT: this.q('.prislapp b'), prisK: this.q('.prislapp span'),
     kant: this.q('.kantret'), kantF: this.q('.kantret i'), kantB: this.q('.kantret b'), kantS: this.q('.kantret span'), all: new B(this.el),
@@ -91,6 +91,7 @@ export class Hud {
     const lost = boat.water >= .999 && !boat.capsized; n.kant.show(boat.capsized || lost).c('tapt', lost); n.kantB.t(lost ? 'Båten går ned' : 'Båten ligger opp ned'); n.kantS.t(lost ? 'Den er tapt. Alt om bord også' : pl.mode === 'uti' ? 'Svøm til kjølen og hamre på E' : 'Svøm til kjølen og vend den sammen'); if (boat.capsized) n.kantF.s('transform', `scaleX(${boat.right.toFixed(2)})`);
 
     // --- kompass ---
+    n.br.show(!!d.wave && !gull); if (d.wave) { n.br.c('nær', d.wave.s < 3).c('foran', Math.abs(d.wave.a) < .5); n.brI.s('transform', `rotate(${(d.wave.a * DEG).toFixed(1)}deg)`); n.brB.t(`Brottsjø ${Math.max(0, Math.ceil(d.wave.s))} s`); }
     const deg = ((d.heading * DEG) % 360 + 360) % 360;
     n.band.s('transform', `translateX(${(-(deg + 180) * STEP).toFixed(2)}rem)`);
     const hx = d.harborBearing * DEG * STEP, lim = 14.6, off = Math.abs(hx) > lim; // positiv er mot høyre
@@ -126,7 +127,7 @@ export class Hud {
     n.felt.t(d.field ?? '').c('av', !d.field || gull).c('dødt', !!d.field?.startsWith('Død'));
     n.havn.t(d.canDock ? 'Trykk R' : num(d.harborDist) + ' m');
     n.v.t(Math.round(boat.water * 100) + ' %'); n.vb.c('ille', boat.water > .45); n.s.t(Math.round(boat.hull * 100) + ' %'); n.sb.c('ille', boat.hull < .4); n.l.t(num(d.weight) + ' kg');
-    n.k.t(`${boat.hold} av ${BOATS[g.boat].holdN}`); n.kb.c('ille', boat.hold >= BOATS[g.boat].holdN); n.m.t(boat.engine ? 'Går' : 'Av'); n.mb.c('går', boat.engine); n.lodd.c('synker', boat.water > .7); n.hus.show(g.boat === 'sjark');
+    const full = holdMax(BOATS[g.boat], g.crew ?? 1); n.k.t(`${boat.hold} av ${full}`); n.kb.c('ille', boat.hold >= full); n.m.t(boat.engine ? 'Går' : 'Av'); n.mb.c('går', boat.engine); n.lodd.c('synker', boat.water > .7); n.hus.show(g.boat === 'sjark');
     this.folk(d); this.sonar(d, now);
     const dr = d.draug; n.draug.s('opacity', dr ? (.35 + .5 * dr.reveal).toFixed(2) : g.phase === 'natt' ? '.14' : '0');
   }

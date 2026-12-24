@@ -44,6 +44,7 @@ if (s === 'ror') { d.pl = snapP(0, { helm: true }); d.sonar = [{ a: .5, d: 30, k
 if (s === 'lader') d.line = line({ s: 'lader', power: .7 });
 if (s === 'napp') d.line = line({ s: 'napp' });
 if (s === 'kamp') d.line = line({ tension: .42 });
+if (s === 'brott') d.wave = { a: 1.2, s: 5.2 };
 if (s === 'varsel') d.line = line({ tension: .3, warn: true });
 if (s === 'surge') d.line = line({ tension: .86, surge: true });
 if (s === 'klepp') { d.line = line({ tension: .6, big: true, dist: 3, land: .45 }); }

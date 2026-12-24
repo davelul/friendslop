@@ -16,6 +16,7 @@ export interface HudData {
   prompt: { key: string; text: string }[];       // hva E osv. gjør akkurat nå
   mission: MissionView | null; carryText: string | null; carryKr: number;
   heading: number;                                // kompass, radianer
+  wave?: { a: number; s: number } | null;          // brottsjø: hvor den kommer fra, og sekunder til den treffer
   harborBearing: number; harborDist: number;      // relativt til blikkretning
   sonar: { a: number; d: number; kind: 'fisk' | 'vrak' }[] | null; // bare rormannen får ekkolodd
   field?: string | null;                          // om det er fisk her båten ligger

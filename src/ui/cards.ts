@@ -29,6 +29,7 @@ export class Cards {
   toast(text: string, tone: 'bra' | 'ille' | 'rar' = 'rar') {
     if (text === this.lastToast && this.lastToastE?.isConnected) { this.n++; this.lastToastE.querySelector('em')!.textContent = '×' + this.n; kick(this.lastToastE, 'igjen'); return; }
     const e = h('div', { class: 'teip lapp ' + tone, style: `--v:${(Math.random() * 2.4 - 1.2).toFixed(2)}deg` }, h('span', null, text), h('em')); this.lastToast = text; this.lastToastE = e; this.n = 1;
+    if (tone === 'ille' && /BROTT|MÅKE|ØS/.test(text)) { clearTimeout(this.signT); this.signs.replaceChildren(); } // varsler går foran skilt
     this.toasts.append(e); while (this.toasts.children.length > 4) this.toasts.firstElementChild!.remove();
     const ms = 2600 + text.length * 38; setTimeout(() => e.classList.add('ut'), ms); setTimeout(() => e.remove(), ms + 350);
   }

@@ -16,7 +16,7 @@ export const WAVE_COUNT = 10;
  *   y += h * exp(-((v - c)/ROGUE_W)^2) * (exp(-s*s) - 0.35*exp(-(s-1.9)^2))
  * (x,z = hvileposisjon som ellers.) d øker med tida, så ryggen går i retning (dx,dz) med en dal foran seg.
  */
-export interface Rogue { dx: number; dz: number; d: number; c: number; h: number }
+export interface Rogue { dx: number; dz: number; d: number; c: number; h: number; hit?: boolean }
 export const ROGUE_L = 6.5, ROGUE_W = 60;
 /** Bølgene for et hav. Brottsjøen henger på lista så alle som regner ut vannhøyde får den med. */
 export type Sea = Wave[] & { rogue?: Rogue | null };

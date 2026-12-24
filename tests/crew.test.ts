@@ -36,3 +36,13 @@ it('kvoten låses ved avgang, vinsjen trenger felt, og den som stemmer og går t
 it('et kort klikk teller selv om begge pakkene kommer i samme steg', () => {
   const w = mk(1), p = w.players.get(0)!; run(w, 0.2); const i = (n: number, use: boolean) => w.input(0, { n, mode: 'dekk', p: [...p.p], yaw: 0, pitch: 0, speed: 0, tool: 'stang', use, warp: 99, thr: 0, rud: 0 }); p.line = null; i(9000, true); i(9001, false); w.step(DT); expect(p.line).not.toBe(null);
 });
+it('brottsjøen treffer nøyaktig en gang uansett fart og retning', () => {
+  for (const v of [-6, 0, 6]) for (const yaw of [0, Math.PI]) {
+    const w = mk(1), x = w as any; run(w, 0.3); w.departed = true; x.evT = x.crateT = 1e9; w.boat.p = [0, 0, -150]; w.boat.q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]; w.takeEvents(); x.setRogue({ dx: 0, dz: 1, d: -190, c: 0, h: 1.9 });
+    let n = 0; for (let i = 0; i < 60 * 25; i++) { w.boat.v[2] = v; w.step(DT); n += w.takeEvents().filter((e) => e.k === 'brott' && e.what === 'treff').length; } expect(n).toBe(1);
+  }
+});
+it('måka stjeler fra stampen, og et tut i tide gir fisken tilbake', () => {
+  const w = mk(1), x = w as any, P = w.players.get(0)!; run(w, 0.3); w.departed = true; x.evT = x.crateT = 1e9; w.boat.p = [0, 0, -150]; const it = w.spawnCatch({ fish: FISH.sild, loot: null, mut: null, kg: 1 }, P, [0, 0.6, 0]); w.items = []; w.hold = [it]; x.thief = { p: [0, 3, -150], yaw: 0, st: 'kommer', t: 0, item: -2 };
+  for (let i = 0; i < 60 * 12 && x.thief?.st !== 'flyr'; i++) w.step(DT); expect(w.hold.length).toBe(0); run(w, 0.5); w.cmd(0, { k: 'honk' }); expect(w.items).toContain(it);
+});

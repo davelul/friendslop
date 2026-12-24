@@ -26,6 +26,8 @@ export interface BoatDef {
   lights: Vec3[];     // lanterner om natta
 }
 
+/** Stampen vokser med mannskapet, ellers rekker den bare for to. */
+export const holdMax = (d: BoatDef, crew: number) => d.holdN + 3 * (Math.min(4, crew) - 1);
 export const BOATS: Record<BoatKind, BoatDef> = {
   jolle: {
     kind: 'jolle', name: 'Jolla', length: 3.7, beam: 1.8, deckY: -0.02, gunwaleY: 0.48, bottomY: -0.2,

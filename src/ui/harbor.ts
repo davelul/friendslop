@@ -65,7 +65,7 @@ export class Harbor {
     const id = ++this.run, live = () => id === this.run; let fast = calm(); this.busy = true; this.skip = () => { fast = true; wake?.(); }; let wake: (() => void) | null = null;
     const nap = (ms: number) => new Promise<void>((r) => { if (fast) return r(); const t = setTimeout(r, ms); wake = () => { clearTimeout(t); r(); }; });
     this.cash.textContent = kr(H.cashBefore); this.next.textContent = 'Hopp over'; this.next.classList.remove('grå');
-    const rows = h('div', { class: 'linjer' }), tot = h('strong', null, '0 kr'), combo = h('div', { class: 'kombo av' }, h('b'), h('span', null, 'seriebonus')), stamp = h('div', { class: 'dom' }), kvot = h('span', null, kr(H.quota));
+    const rows = h('div', { class: 'linjer' }), tot = h('strong', null, '0 kr'), combo = h('div', { class: 'kombo av' }, h('b'), h('span', null, 'seriebonus')), stamp = h('div', { class: 'dom' }), kvot = h('span', null, kr(H.quota) + (H.taxed ? ` (${num(H.taxed)} fordi inkassoen har sett kassa)` : ''));
     const paper = h('div', { class: 'ark sluttseddel' },
       h('header', null, h('div', null, h('h2', null, 'Sluttseddel'), h('p', null, WHY[H.reason])), h('dl', null, h('dt', null, 'Mottak'), h('dd', null, REGIONS[g.region]?.name ?? 'Overtid'), h('dt', null, 'Nr.'), h('dd', null, String(1000 + (g.seed * 7 + g.region * 131 + g.leg * 17 + g.overtime * 53) % 9000 | 0)))),
       h('div', { class: 'rad hode' }, h('span'), h('span', null, 'Vare'), h('span', null, 'Levert av'), h('span', null, 'Vekt'), h('span', null, 'Kroner')), rows,
@@ -103,7 +103,7 @@ export class Harbor {
       h('div', { class: 'hylle' }, H.shop.map((id, i) => { const s = SHOP[id], c = btn('vare', () => { if (this.early) return; sfx('kasse', 5); this.x.cb.cmd({ k: 'buy', id, s: this.stage }); }, h('span', { class: 'bildeplass' }, ic(id)), h('h3', null, s.name), h('p', null, s.text), h('span', { class: 'pris' }, kr(s.price)), h('span', { class: 'rest' }, 'Kjøp')); c.dataset.id = id; c.style.setProperty('--n', String(i)); return c; })));
   }
   private routes(H: HarborState) {
-    this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Hvor drar vi?'), h('p', null, 'Kartet er fra 1974. Skjærene har flyttet på seg.')),
+    this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Hvor drar vi?'), h('p', null, 'Kartet er fra 1974. Inkassoen titter i kassa ved avgang. Jo mer dere sparer, jo høyere kvote.')),
       h('div', { class: 'kart' }, H.routes.map((id, i) => { const r = ROUTES[id], c = btn('kurs', () => this.vote(i), h('span', { class: 'led', 'aria-hidden': 'true' }), ic(id), h('h3', null, r.name), h('p', null, r.text), h('span', { class: 'pins' })); c.dataset.i = String(i); c.style.setProperty('--n', String(i)); return c; })));
   }
 }
