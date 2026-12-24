@@ -29,7 +29,7 @@ export class Selmer {
 
   // ---------- prat ----------
   private hort = new Set<string>();
-  private visT = -1;
+  private visT = -1; private blaT: Pid = -1;
   private vis(l: Linje) { this.visT = this.w.t; if (l.id) this.hort.add(l.id); this.n++; this.w.emit({ k: 'prat', len: l.t.length, mood: l.m ?? 'rolig', p: [KAI.selmer[0], KAI.y + 1.25, KAI.selmer[2]] }); this.w.dirty = true; }
   private si(ls: Linje[], etter?: () => void) { this.ko = [...ls]; this.etter = etter ?? null; this.innfall = null; this.neste(); }
   private neste() {
@@ -43,8 +43,8 @@ export class Selmer {
   snakk(p: P) {
     const nær = dist(p.p, KAI.selmer) <= 3.6; if (!nær && !(this.no && !this.innfall && dist(p.p, KAI.selmer) < 16)) return; this.look = p.info.id;
     if (this.innfall) { this.innfall = null; this.w.dirty = true; if (this.no) { this.n++; return; } }
-    if (this.no) { if (!this.no.valg && this.w.t - this.visT > 0.5) this.neste(); return; } // trykker alle samtidig, blar han bare én gang
-    if (this.steg === 'vent') { this.steg = 'prat'; this.si(this.igjen ? this.tilbake() : this.hei(), () => (this.igjen ? this.ferdig(false) : this.startKlubb())); return; }
+    if (this.no) { if (!this.no.valg && this.w.t - this.visT > (this.blaT === p.info.id ? 0.12 : 0.7)) { this.blaT = p.info.id; this.neste(); } return; } // trykker alle samtidig, blar han bare én gang. Den som blar, kan bla fort
+    if (this.steg === 'vent') { this.steg = 'prat'; this.blaT = p.info.id; this.si(this.igjen ? this.tilbake() : this.hei(), () => (this.igjen ? this.ferdig(false) : this.startKlubb())); return; }
     if (this.steg === 'klar' && this.igjen && !this.sagt.has('øv')) { this.sagt.add('øv'); this.si([{ t: 'Vil dere øve? Greit. Det er jeg som må se på.', m: 'sur' }], () => this.startKlubb()); return; }
     this.innskudd(this.mas(), 'rolig');
   }
