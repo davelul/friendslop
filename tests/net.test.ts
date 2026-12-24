@@ -33,6 +33,6 @@ it.each([[40, 10], [90, 40], [160, 80]])('fire om bord med %i ms lagg og %i ms j
     }
   }
   console.log(`lagg ${lag}±${jit}: snitt ${(bytes / snaps).toFixed(0)} byte, egen feil snitt ${(meSum / meN).toFixed(3)} m verst ${worstMe.toFixed(2)}, tid bakover ${backwards}, fisk under dekk ${sunkFish}, hopp ${jumps}, forsinkelse ${((w.t - cl[0]!.v.clock) * 1000).toFixed(0)} ms`);
-  expect(backwards).toBe(0); expect(sunkFish).toBe(0); expect(jumps).toBeLessThan(5); expect(meSum / meN).toBeLessThan(0.6); expect(maxStep).toBeLessThan(0.3);
+  expect(backwards).toBe(0); expect(sunkFish).toBe(0); expect(jumps).toBeLessThan(5); expect(meSum / meN).toBeLessThan(0.08 + 2.6 * (lag + jit) / 1000) /* ganghastighet ganger lagg */; expect(maxStep).toBeLessThan(0.3);
 }, 60000);
 it('deler og samler store meldinger', () => { const big = { a: 'x'.repeat(50000), n: 1.23456 }; const u = new Unpacker(); let out: unknown; for (const f of frames(pack(big)).reverse()) out = u.read(f) ?? out; expect(out).toEqual({ ...big, n: 1.235 }); });
