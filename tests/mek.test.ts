@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { FISH } from '../src/sim/content';
 import { DT, World } from '../src/sim/world';
 import { Knife, cutLine, grade } from '../src/sim/sloy';
@@ -43,4 +43,19 @@ it('alt langt ute dukker opp, tar slutt og velter ikke spillet', () => {
 it('sløyingen slipper taket når noen stjeler fisken', () => {
   const w = new World(5, true) as any; w.join(0, { name: 'A', hat: 'ingen' }, 'a'); w.startRun(); const p = w.players.get(0); w.spawnCatch({ fish: FISH.torsk, loot: null, mut: null, kg: 5 }, p, [p.p[0], p.p[1] + 0.3, p.p[2]]);
   const i = w.items.at(-1); i.alive = false; i.left = 0; i.by = -1; p.carry = 0; i.p = [...p.p]; w.cmd(0, { k: 'gut', item: i.id }); expect(p.gut).toBe(i.id); w.items = []; w.step(DT); expect(p.gut).toBe(0);
+});
+
+describe('ripa på jolla', () => {
+  it('holder på fisken når den klubbes', () => {
+    for (const [id, kg] of [['torsk', 7], ['steinbit', 12], ['kveite', 50]] as const) for (let s = 1; s <= 12; s++) {
+      const w = new World(s, true) as any; w.join(0, { name: 'A', hat: 'ingen' }, 'a'); w.startRun(); w.departed = true; w.evT = w.crateT = 1e9; w.deep.cool = 1e9; w.boat.p = [0, 0, -120];
+      const p = w.players.get(0); p.tool = 'klubbe'; const i = w.spawnCatch({ fish: FISH[id], loot: null, mut: null, kg }, p, [0, 0.3, -0.2]);
+      for (let n = 0; n < 60 * 12; n++) {
+        p.inT = w.t; p.mode = 'dekk'; if (Math.hypot(i.p[0] - p.p[0], i.p[2] - p.p[2]) > 0.7) p.p = [i.p[0] * 0.5, p.p[1], i.p[2] + 0.5];
+        p.yaw = Math.atan2(-(i.p[0] - p.p[0]), -(i.p[2] - p.p[2])); if (n % 45 === 0 && i.alive) { p.swingT = -9; w.cmd(0, { k: 'swing' }); } w.step(DT);
+        expect(i.frame, `${id} frø ${s} gikk over ripa`).toBe('b');
+      }
+      expect(i.alive, `${id} frø ${s} overlevde`).toBe(false);
+    }
+  }, 60000);
 });

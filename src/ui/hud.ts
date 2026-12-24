@@ -87,7 +87,7 @@ export class Hud {
     if (st === 'kamp') {
       const f = fish!, t = Math.min(1, Math.max(0, f.tension)), lvl = f.surge || t > .78 ? 2 : f.warn || t > .52 ? 1 : 0;
       n.kF.s('stroke-dashoffset', (100 - t * 100).toFixed(1)); n.nål.a('transform', `rotate(${(t * 176 - 88).toFixed(1)} 100 100)`);
-      n.kamp.c('gul', lvl === 1).c('rød', lvl === 2).c('rykk', f.surge).c('varsel', !!f.warn && !f.surge);
+      n.kamp.c('gul', lvl === 1).c('rød', lvl === 2).c('rykk', f.surge).c('straks', !!f.warn && !f.surge).c('stor', !!f.big && (f.land > 0 || f.dist < 6));
       n.ord.t(f.surge && !d.turn && t < .78 ? 'BRA! HOLD!' : lvl === 2 ? 'SLIPP!' : f.warn ? 'Nå kommer den ...' : lvl === 1 ? 'Rolig' : 'Sveiv'); n.dist.t(Math.max(0, Math.round(f.dist)) + ' m igjen' + (f.big ? '. Storfisk' : ''));
       const kl = f.big && (f.land > 0 || f.dist < 6); n.klepp.show(kl);
       if (kl) { n.kleppF.s('transform', `scaleX(${Math.min(1, f.land).toFixed(2)})`); n.kleppT.t(f.land > 0 ? 'Klepper' : g.players.filter((p) => p.online).length > 1 ? 'Få en venn til å klubbe den, eller hold E' : 'Hold E for å kleppe'); }

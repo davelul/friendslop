@@ -26,7 +26,7 @@ export interface Line {
   fish: FishDef | null; loot: LootId | null; mut: Mutation | null; kg: number; stam: number; surge: number; next: number; ten: number; slack: number; d: number; ang: number; land: number; spot: Spot | null; age: number; jig: number; sAge: number; rv: number; run: number; lift: number; from: Vec3 | null;
 }
 const TUB = -2;
-export interface Item extends Omit<ItemSnap, 'by'> { by: Pid | -1; v: Vec3; r: number; flop: number; age: number; catcher: string; hot: number; hitT: number; night: boolean; bite: number; thrower: Pid | -1; slip: number; base: number; dead: number; airN: number; over: number; slot: number; esc: number; hitN: number }
+export interface Item extends Omit<ItemSnap, 'by'> { ut?: boolean; dunk?: number; by: Pid | -1; v: Vec3; r: number; flop: number; age: number; catcher: string; hot: number; hitT: number; night: boolean; bite: number; thrower: Pid | -1; slip: number; base: number; dead: number; airN: number; over: number; slot: number; esc: number; hitN: number }
 export interface P {
   info: PInfo; key: string; mode: PMode; p: Vec3; yaw: number; pitch: number; speed: number; tool: Tool; use: boolean; carry: number; helm: boolean;
   swing: number; swingT: number; down: number; hp: number; air: number; hurtT: number; warp: number; ack: number; orders: Order[]; n: number;
@@ -504,20 +504,26 @@ export class World {
         if (tilt > mu) { i.v[0] += g[0] * dt * 0.8; i.v[2] += g[2] * dt * 0.8; }
         if (i.alive && i.mut !== 'spokelse' && (i.flop -= dt) <= 0) { const e = clamp(1.5 - i.age / 40, 0.45, 1) / (1 + i.kg / 160); i.v = add(i.v, [this.rng.range(-1.5, 1.5) * e, this.rng.range(1.8, 3.2) * e, this.rng.range(-1.5, 1.5) * e]); i.flop = this.rng.range(0.45, 1.3); const st = def.stations.find((x) => x.id === 'kasse')!;
           if (this.lvl('fiskehvisker')) { const d = sub(st.pos, i.p), l = Math.hypot(d[0], d[2]) || 1; i.v = [(d[0] / l) * Math.min(2.4, l * 1.3), 4, (d[2] / l) * Math.min(2.4, l * 1.3)]; }
-          else if (i.age > 14 && this.rng.chance(0.08 / (1 + i.kg / 40))) { const s = Math.sign(i.p[0]) || 1; i.v = [s * 2.3, 4.3, this.rng.range(-0.5, 0.5)]; } // rømningsforsøk
+          else if (i.age > 30 && this.rng.chance(0.07 / (1 + i.kg / 40))) { const s = Math.sign(i.p[0]) || 1; i.v = [s * 2.3, 4.3, this.rng.range(-0.5, 0.5)]; i.ut = true; } // rømningsforsøk
           if (i.kg > 4) for (const p of this.alive) if (p.mode === 'dekk' && this.t > i.bite && dist(p.p, i.p) < 0.8 && this.rng.chance(0.4)) { i.bite = this.t + 3; const d = norm(sub(p.p, i.p)); this.push(p, [d[0] * 1.8, 1.4, d[2] * 1.8], 0.25, -1); this.emit({ k: 'hit', p: this.ipos(i), by: -1, what: 'spiller' }); break; } }
       } else { i.v[0] += g[0] * dt * 0.7; i.v[2] += g[2] * dt * 0.7; }
       i.p = add(i.p, scale(i.v, dt));
       const f2 = floorAt(def, i.p[0], i.p[2], i.p[1] - i.r) + i.r * 0.8;
       { const bx = def.boxes.find((x) => x.name === 'stamp' || x.name === 'kasse')!; if ((!i.alive || this.lvl('fiskehvisker')) && i.kind !== 'mine' && i.v[1] < -0.4 && i.p[0] > bx.min[0] - 0.08 && i.p[0] < bx.max[0] + 0.08 && i.p[2] > bx.min[2] - 0.08 && i.p[2] < bx.max[2] + 0.08 && i.p[1] - i.r < bx.max[1] + 0.2 && i.p[1] > bx.max[1] - 0.15 && !this.noRoom(i)) { gone.add(i); this.pend.push(i); continue; } }
-      if (i.p[1] < f2) { i.p[1] = f2; if (i.v[1] < -1.5 && i.hot > 0) i.hot = 0; i.v[1] = i.v[1] < -1.2 ? -i.v[1] * 0.28 : 0; }
+      if (i.p[1] < f2) { i.p[1] = f2; if (i.v[1] < -1.5 && i.hot > 0) i.hot = 0; if (i.v[1] <= 0) i.ut = false; i.v[1] = i.v[1] < -1.2 ? -i.v[1] * 0.28 : 0; }
       if (i.age < 0.95) { /* på vei inn over ripa */ }
       else if (i.p[1] - i.r < def.gunwaleY) pushOutBoxes(def, i.p, i.r * 0.8, i.r);
       if (i.age < 0.95 && !insideHull(def, i.p[0], i.p[2])) { if (i.p[1] < def.gunwaleY + i.r) { i.p[1] = def.gunwaleY + i.r; i.v[1] = Math.max(i.v[1], 0); } }
       else if (i.p[1] < def.gunwaleY + i.r * 0.35) {
         const e = def.length / 2 - i.r * 0.6; if (Math.abs(i.p[2]) > e) { i.p[2] = Math.sign(i.p[2]) * e; i.v[2] *= -0.35; }
         const hw = Math.max(0.03, halfWidth(def, i.p[2]) - i.r * 0.6); if (Math.abs(i.p[0]) > hw) { i.p[0] = Math.sign(i.p[0]) * hw; i.v[0] *= -0.35; }
-      } else if (!insideHull(def, i.p[0], i.p[2])) { this.spill(i); continue; }
+      } else if (!insideHull(def, i.p[0], i.p[2])) {
+        // Ripa holder på fisken. Bare kast, eksplosjoner, ekte rømningsforsøk og en båt på siden sender noe på sjøen
+        if (i.hot > 0 || i.ut || tilt > 0.5) { this.spill(i); continue; }
+        const e = def.length / 2 - i.r * 0.6, hz = Math.abs(i.p[2]) > e; if (hz) { i.p[2] = Math.sign(i.p[2]) * e; i.v[2] *= -0.45; }
+        const hw = Math.max(0.03, halfWidth(def, i.p[2]) - i.r * 0.6), hx = Math.abs(i.p[0]) > hw; if (hx) { i.p[0] = Math.sign(i.p[0]) * hw; i.v[0] *= -0.45; }
+        if (Math.hypot(i.v[0], i.v[2]) > 0.8 && i.age - (i.dunk ?? -9) > 0.4) { i.dunk = i.age; this.emit({ k: 'hit', p: this.ipos(i), by: -1, what: 'fisk' }); }
+      }
       const sp = Math.hypot(i.v[0], i.v[2]); i.yaw += (i.alive ? Math.sin(i.age * 9 + i.id) * 2 : sp * 0.4) * dt; i.roll = i.alive ? Math.sin(i.age * 11 + i.id) * 0.5 : lerp(i.roll, 1.35, 1 - Math.exp(-4 * dt));
       // Kastet fisk og bitende fisk
       if (i.hot > 0 && Math.hypot(...i.v) > 3) {
