@@ -57,11 +57,12 @@ function howTo() {
   return h('div', { class: 'ark instruks' },
     h('header', null, h('span', { class: 'varsel' }, '!'), h('div', null, h('h2', null, 'Instruks om bord'), h('p', null, 'Skal leses før avgang. Ingen har gjort det til nå.'))),
     h('ol', null,
-      step('stang', 'Fisk', 'Hold inne for å lade, slipp for å kaste. Klikk når det står NAPP. Hold inne for å sveive, slipp når fisken rykker. Ellers ryker snøret.'),
+      step('stang', 'Fisk', 'Hold inne for å lade, slipp for å kaste. Klikk når det står NAPP. Hold inne for å sveive, slipp når den samler krefter og rykker. Ellers ryker snøret.'),
       step('klubbe', 'Klepp', 'Svær fisk må kleppes. La en venn slå den med klubba, eller hold E selv.'),
-      step('oese', 'Øs', 'Vann hører hjemme utenfor båten. Fisk er tungt. Tung båt tar inn vann.'),
+      step('oese', 'Øs', 'Vann hører hjemme utenfor båten. Fisk er tungt. Tung båt tar inn vann. Kommer det en brottsjø, møt den med baugen.'),
+      step('vrak', 'Se etter flagget', 'Kasser med utstyr driver forbi. Kjør bort og trykk E. Tyvmåker jages med G.'),
       step('havn', 'Kom hjem', 'Selg fangsten før natta er over og betal kvoten. Ellers tar inkassoen båten.'),
-      step('mane', 'Tell dere', 'Natta gir dobbel pris. Er dere én for mange om bord, klubb den som ikke hilser.')),
+      step('mane', 'Tell dere', 'Natta gir dobbel pris og mer utover natta. Er dere én for mange om bord, klubb den som ikke hilser.')),
     keyTable());
 }
 

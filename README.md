@@ -18,6 +18,8 @@ Lag en tur, send lenken til vennene, og prat på Discord. Vekt er alt: står all
 
 **Fiske:** Hold for å lade, slipp for å kaste. Klikk når det napper. Hold for å sveive, slipp når fisken rykker. Svim fisken med klubba og legg den i stampen. Storfisk må kleppes: hold E, eller la en venn gjøre det.
 
+**Til sjøs:** Møt brottsjøen med baugen. Tut eller klubb tyvmåka før den tar fisken. Kjør til kassa med flagget for gratis utstyr. Nattprisen stiger så lenge dere tør å bli.
+
 ## Utvikling
 ```
 npm install
