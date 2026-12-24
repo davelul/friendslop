@@ -12,7 +12,8 @@ Lag en tur, send lenken til vennene, og prat på Discord. Vekt er alt: står all
 | WASD, mus | Gå og se |
 | Mellomrom / Shift | Hopp / løp |
 | Venstre museknapp | Kast, krok, sveiv, slå, øs, kast det du bærer |
-| E | Motor, plukk opp, legg i stampen, klatre, dra opp venner, legg til kai |
+| E | Motor, plukk opp, legg i stampen, klatre, dra opp venner |
+| R | Legg til kai |
 | F / Q / G | Ta roret / slipp / tut |
 | 1, 2, 3 | Stang, øsekar, klubbe |
 

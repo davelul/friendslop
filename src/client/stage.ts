@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BOATS, type BoatKind } from '../sim/boats';
-import { FISH, type FishId } from '../sim/content';
+import { FISH, FISH_IDS, type FishId } from '../sim/content';
 import { add, qheading, qmul, qnlerp, qrot, qyaw, wrapAngle, type Vec3 } from '../sim/math';
 import type { GameEvent, GameState, ItemSnap, LineSnap, Pid, Snapshot } from '../sim/types';
 import { makeWaves, waterHeight, type Sea, type Wave } from '../sim/waves';
@@ -54,8 +54,8 @@ export class Stage {
   private sync(s: Snapshot, g: GameState, me: Pid, dt: number) {
     if (g.seed !== this.waveSeed) { this.waveSeed = g.seed; this.waves = makeWaves(g.seed); this.env.setSeed(g.seed); }
     (this.waves as Sea).rogue = s.rw ?? null; this.extras(s, dt);
-    if (this.kind !== g.boat) { if (this.kind) this.scene.remove(this.boat.group); this.boat = models.makeBoat(g.boat); this.kind = g.boat; this.scene.add(this.boat.group); }
-    const reg = Math.min(2, g.region); if (reg !== this.harborReg) { if (this.harbor) this.scene.remove(this.harbor.group); this.harbor = models.makeHarbor(reg); this.harborReg = reg; this.scene.add(this.harbor.group); }
+    if (this.kind !== g.boat) { if (this.kind) this.drop(this.boat.group); this.boat = models.makeBoat(g.boat); this.kind = g.boat; this.scene.add(this.boat.group); }
+    const reg = Math.min(2, g.region); if (reg !== this.harborReg) { if (this.harbor) this.drop(this.harbor.group); this.harbor = models.makeHarbor(reg); this.harborReg = reg; this.scene.add(this.harbor.group); }
     const dT = s.t - this.lastT; if (dT > 1e-4) { const k = Math.min(1, dT * 12); for (let i = 0; i < 3; i++) this.boatV[i] = this.boatV[i]! + ((s.boat.p[i]! - this.lastBoat[i]!) / dT - this.boatV[i]!) * k; if (Math.hypot(...this.boatV) > 40) this.boatV = [0, 0, 0]; this.lastBoat = [...s.boat.p]; this.lastT = s.t; }
     const night = Math.max(0, Math.min(1, (s.day - 0.42) / 0.12)) * (s.day > 0.93 ? (1 - s.day) / 0.07 : 1), b = s.boat;
     this.boat.group.position.set(...b.p); this.boat.group.quaternion.set(...b.q); this.boat.update(b, dt, this.t, Math.max(night, s.storm * 0.7), g.upgrades); this.harbor!.update(dt, this.t, night);
@@ -69,7 +69,7 @@ export class Stage {
       if (dead) { v.gull.group.position.set(...p.p); v.gull.group.rotation.set(0, p.yaw, 0); v.gull.update(dt, this.t, p.speed); }
       else { const up = p.helm && g.boat === 'sjark'; if (up) { this.stool.visible = true; this.pose(this.stool, true, p.p, p.yaw, s); } this.pose(v.m.group, p.mode === 'dekk', up ? add(p.p, [0, STOOL, 0]) : p.p, p.yaw, s); if (v.m.group.visible) v.m.update(p, dt, this.t); }
     }
-    for (const [id, v] of this.players) if (!seen.has(id)) { this.scene.remove(v.m.group, v.gull.group); this.players.delete(id); }
+    for (const [id, v] of this.players) if (!seen.has(id)) { this.drop(v.m.group); this.drop(v.gull.group); this.players.delete(id); }
 
     // Draugen låner ansiktet til noen
     if (s.dr) {
@@ -90,7 +90,7 @@ export class Stage {
 
     // Fiskefelt
     const sp = new Set<number>(); for (const x of g.spots) { sp.add(x.id); let v = this.spots.get(x.id); if (!v) { v = models.makeSpotMarker(x.kind); this.spots.set(x.id, v); this.scene.add(v.group); } v.group.position.set(x.p[0], this.water(x.p[0], x.p[2], s) * 0.6, x.p[2]); const d = Math.hypot(x.p[0] - this.eyeW[0], x.p[2] - this.eyeW[2]); v.group.visible = d > 27; if (v.group.visible) { v.group.scale.setScalar(Math.min(1, (d - 26) / 12)); v.update(dt, this.t); } }
-    for (const [id, v] of this.spots) if (!sp.has(id)) { this.scene.remove(v.group); this.spots.delete(id); }
+    for (const [id, v] of this.spots) if (!sp.has(id)) { this.drop(v.group); this.spots.delete(id); }
     return night;
   }
   private thief: ReturnType<typeof models.makeGull> | null = null; private loot: { m: FishModel; id: FishId } | null = null; private crate: ReturnType<typeof models.makeCrate> | null = null;
@@ -151,11 +151,22 @@ export class Stage {
     }
     for (const [id, v] of this.lines) if (!act.has(id)) { this.scene.remove(v.mesh, v.bob); if (v.catch) this.scene.remove(v.catch.group); v.mesh.geometry.dispose(); this.lines.delete(id); }
     this.env.update({ t: s.t, sea: s.sea, day: s.day, storm: s.storm, region: Math.min(2, g.region), boat: s.boat, boatKind: g.boat, boatSpeed: Math.hypot(this.boatV[0], this.boatV[2]), boatVisible: true, rogue: s.rw ?? null }, dt);
-    this.env.render(this.firstPerson && mp?.mode === 'dekk' ? { scene: H.scene, camera: H.camera } : undefined);
+    this.preheat(); this.env.render(this.firstPerson && mp?.mode === 'dekk' ? { scene: H.scene, camera: H.camera } : undefined);
   }
   event(e: GameEvent, s: Snapshot) {
     if (e.k === 'splash') this.env.splash(e.p, e.big); else if (e.k === 'boom') this.env.explosion(e.p); else if (e.k === 'thunder') this.env.lightning(); else if (e.k === 'zap') this.env.zap(e.from, e.to);
     else if (e.k === 'overboard') this.env.splash([e.p[0], this.water(e.p[0], e.p[2], s), e.p[2]], 2.6); else if (e.k === 'bail') this.env.splash([e.p[0] + 0.8, this.water(e.p[0], e.p[2], s), e.p[2]], 0.6); else if (e.k === 'capsize') this.env.splash([...s.boat.p] as Vec3, 6);
+  }
+  private drop(o: THREE.Object3D) { this.scene.remove(o); o.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); }
+  /** Tegner alt en gang, bitte lite, mens menyen vises. Ellers hakker spillet første gang hver fisk dukker opp. */
+  private cold: (() => THREE.Object3D)[] = [
+    ...FISH_IDS.map((id) => () => models.makeFish(id, null).group), ...(['gyllen', 'gigantisk', 'eksplosiv', 'spokelse'] as const).map((m) => () => models.makeFish('torsk', m).group),
+    ...(['mine', 'vrakgods'] as const).map((l) => () => models.makeLoot(l).group), () => models.makeCrate().group, () => { const g = models.makeGull(); g.setThief(true); return g.group; }, () => { const d = models.makeDraug(); d.setLook(0, 'sydvest', 'x'); d.setReveal(1); return d.group; }, () => models.makePlayer().group,
+  ];
+  private warm: THREE.Object3D | null = null; private warmN = 0;
+  private preheat() {
+    if (this.warm && ++this.warmN < 3) return; if (this.warm) { this.camera.remove(this.warm); this.warm = null; } const f = this.cold.shift(); if (!f) return;
+    if (!this.camera.parent) this.scene.add(this.camera); const g = new THREE.Group(); g.add(f()); g.scale.setScalar(0.0004); g.position.set(0, 0, -1); this.camera.add(g); this.warm = g; this.warmN = 0;
   }
   clear() { this.lastT = 0; this.lastBoat = [0, 0, 0]; this.boatV = [0, 0, 0]; for (const v of this.items.values()) v.group.parent?.remove(v.group); this.items.clear(); }
 }

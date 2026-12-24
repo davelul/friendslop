@@ -7,4 +7,4 @@ export function loadMeta(): MetaSave {
   return d;
 }
 export function saveMeta(m: MetaSave) { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* privat modus */ } }
-export function clientKey(): string { try { let k = sessionStorage.getItem('sh-key'); if (!k) { k = crypto.randomUUID(); sessionStorage.setItem('sh-key', k); } return k; } catch { return String(Math.random()); } }
+export function clientKey(): string { try { let k = localStorage.getItem('sh-key'); if (!k) { k = crypto.randomUUID(); localStorage.setItem('sh-key', k); } return k; } catch { return String(Math.random()); } }

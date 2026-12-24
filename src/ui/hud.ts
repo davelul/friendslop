@@ -122,9 +122,9 @@ export class Hud {
     n.fHar.s('transform', `scaleX(${Math.min(1, g.cash / q).toFixed(3)})`); n.fDekk.s('transform', `scaleX(${Math.min(1, (g.cash + deck) / q).toFixed(3)})`);
     n.omb.t(deck >= 1 ? (g.cash + deck >= q ? `+${kr(deck)} om bord. Det holder` : `+${kr(deck)} om bord`) : g.cash >= q ? 'Kvoten er i boks' : 'Ingenting om bord'); n.kvote.c('nok', g.cash + deck >= q);
     if (this.shownKr >= 0 && g.cash > this.shownKr) kick(n.har.e, 'hopp'); this.shownKr = g.cash;
-    n.opp.show(!!d.mission && !gull); if (d.mission) { const m = MISSIONS[d.mission.id]; n.oppT.t(m.text); n.oppN.t(d.mission.done ? `Utført. +${m.reward} kr` : `${d.mission.n} av ${m.goal} · ${m.reward} kr`); n.opp.c('utført', d.mission.done); }
+    n.opp.show(!!d.mission && !gull); if (d.mission) { const m = MISSIONS[d.mission.id]; n.oppT.t(m.text); n.oppN.t(d.mission.done ? `Utført. +${m.reward * (1 + g.region)} kr` : `${d.mission.n} av ${m.goal} · ${m.reward * (1 + g.region)} kr`); n.opp.c('utført', d.mission.done); }
     n.felt.t(d.field ?? '').c('av', !d.field || gull).c('dødt', !!d.field?.startsWith('Død'));
-    n.havn.t(d.canDock ? 'Legg til her' : num(d.harborDist) + ' m');
+    n.havn.t(d.canDock ? 'Trykk R' : num(d.harborDist) + ' m');
     n.v.t(Math.round(boat.water * 100) + ' %'); n.vb.c('ille', boat.water > .45); n.s.t(Math.round(boat.hull * 100) + ' %'); n.sb.c('ille', boat.hull < .4); n.l.t(num(d.weight) + ' kg');
     n.k.t(`${boat.hold} av ${BOATS[g.boat].holdN}`); n.kb.c('ille', boat.hold >= BOATS[g.boat].holdN); n.m.t(boat.engine ? 'Går' : 'Av'); n.mb.c('går', boat.engine); n.lodd.c('synker', boat.water > .7); n.hus.show(g.boat === 'sjark');
     this.folk(d); this.sonar(d, now);

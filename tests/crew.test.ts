@@ -28,3 +28,11 @@ it('kassa gir utstyr, tyvmåka lar seg skremme, brottsjøen passerer', () => {
   const it = w.spawnCatch({ fish: FISH.sild, loot: null, mut: null, kg: 1 }, w.players.get(0)!, [0, 0.6, 0]); it.alive = false; x.thief = { p: [0, 3, 0], yaw: 0, st: 'kommer', t: 0, item: it.id }; w.cmd(0, { k: 'honk' }); expect(x.thief.st).toBe('flyr'); run(w, 6); expect(x.thief).toBe(null); expect(w.items).toContain(it);
   x.setRogue({ dx: 0, dz: 1, d: w.boat.p[2] - 40, c: 0, h: 2 }); run(w, 5.5); expect(w.takeEvents().some((e) => e.k === 'brott')).toBe(true); run(w, 9); expect(x.rogue === null || x.rogue.d < 200).toBe(true);
 });
+it('kvoten låses ved avgang, vinsjen trenger felt, og den som stemmer og går tar stemmen med seg', () => {
+  const w = mk(3), x = w as any, q = w.quota; w.leave(2); expect(w.quota).toBe(q); w.join(3, { name: 'Sen', hat: 'ingen' }, 'ny'); expect(w.quota).toBe(q);
+  const cols = w.online.map((p) => p.info.color); expect(new Set(cols).size).toBe(cols.length);
+  x.departed = true; w.enterHarbor('kai'); run(w, 1); w.cmd(1, { k: 'vote', i: -1 } as any); expect(x.voteT).toBeGreaterThan(0); w.leave(1); expect(x.voteT).toBe(0);
+});
+it('et kort klikk teller selv om begge pakkene kommer i samme steg', () => {
+  const w = mk(1), p = w.players.get(0)!; run(w, 0.2); const i = (n: number, use: boolean) => w.input(0, { n, mode: 'dekk', p: [...p.p], yaw: 0, pitch: 0, speed: 0, tool: 'stang', use, warp: 99, thr: 0, rud: 0 }); p.line = null; i(9000, true); i(9001, false); w.step(DT); expect(p.line).not.toBe(null);
+});

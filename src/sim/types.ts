@@ -46,6 +46,7 @@ export interface BoatSnap {
 /** Draugen ser ut som spiller `copy`. reveal 0..1 = hvor avslørt den er. */
 export interface DraugSnap { p: Vec3; frame: 'b' | 'w'; yaw: number; copy: Pid; reveal: number; hp: number; grab: boolean; victim: Pid; free: number /*0..1 vridd seg løs*/ }
 export interface Snapshot {
+  hk?: number; // kilo fisk i kassa
   n: number; t: number; sea: number; day: number; // day: 0 = morgen, .5 = solnedgang, .75 midnatt, 1 = gry
   storm: number; // 0..1 regn, mørke skyer, lyn
   boat: BoatSnap; pl: PlayerSnap[]; ln: LineSnap[]; it: ItemSnap[]; dr: DraugSnap | null;

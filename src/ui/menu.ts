@@ -47,7 +47,7 @@ export function settingsPanel(x: Ctx): HTMLElement {
 
 const KEYS: [string, string][] = [
   ['W A S D', 'gå'], ['Mus', 'se deg om'], ['Mellomrom', 'hopp'], ['Shift', 'løp'],
-  ['Venstre museknapp', 'bruk det du holder: kast, sveiv, øs, slå'], ['E', 'gjør ting: motor, plukk opp, klatre, legg til kai'],
+  ['Venstre museknapp', 'bruk det du holder: kast, sveiv, øs, slå'], ['E', 'gjør ting: motor, plukk opp, klatre'], ['R', 'legg til kai'],
   ['F', 'ta eller slipp roret'], ['Q', 'slipp det du bærer'], ['1 2 3', 'stang, øsekar, klubbe'], ['G', 'tut'], ['Esc', 'pause'],
 ];
 export const keyTable = () => h('dl', { class: 'taster' }, KEYS.map(([k, t]) => h('div', null, h('dt', null, (k.length > 9 ? [k] : k.split(' ')).map((q) => h('kbd', null, q))), h('dd', null, t))));
@@ -61,7 +61,7 @@ function howTo() {
       step('klubbe', 'Klepp', 'Svær fisk må kleppes. La en venn slå den med klubba, eller hold E selv.'),
       step('oese', 'Øs', 'Vann hører hjemme utenfor båten. Fisk er tungt. Tung båt tar inn vann. Kommer det en brottsjø, møt den med baugen.'),
       step('vrak', 'Se etter flagget', 'Kasser med utstyr driver forbi. Kjør bort og trykk E. Tyvmåker jages med G.'),
-      step('havn', 'Kom hjem', 'Selg fangsten før natta er over og betal kvoten. Ellers tar inkassoen båten.'),
+      step('havn', 'Kom hjem', 'Selg fangsten før natta er over og betal kvoten med R ved kaia. Ellers tar inkassoen båten.'),
       step('mane', 'Tell dere', 'Natta gir dobbel pris og mer utover natta. Er dere én for mange om bord, klubb den som ikke hilser.')),
     keyTable());
 }

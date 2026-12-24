@@ -6,9 +6,11 @@ import { waterHeight, type Wave } from '../sim/waves';
 
 /** Min egen spiller. Beveges med en gang her, og verten får vite hvor jeg er. */
 export class LocalPlayer {
-  body: Body = newBody([0, 0, 0]); tool: Tool = 'stang'; use = false; thr = 0; rud = 0; warp = 0; ctl: Ctl = { x: 0, z: 0, jump: false, run: false, lock: false };
+  body: Body = newBody([0, 0, 0]); tool: Tool = 'stang'; private held = false; private tap = false; thr = 0; rud = 0; warp = 0; ctl: Ctl = { x: 0, z: 0, jump: false, run: false, lock: false };
   private n = 0; private sendT = 0; private lastUse = false; private acc = 0; shake = 0; plask = false; private lift = 0;
   constructor(public me: Pid) {}
+  get use() { return this.held; }
+  set use(v: boolean) { this.held = v; if (v) this.tap = true; } // et kort klikk mellom to bilder skal også telle
   order(o: Order) {
     const b = this.body; this.warp = o.warp;
     if (o.mode) b.mode = o.mode; if (o.p) b.p = [...o.p]; if (o.yaw !== undefined) b.yaw = o.yaw; if (o.down !== undefined) b.down = o.down;
@@ -29,8 +31,8 @@ export class LocalPlayer {
   }
   /** Gir en pakke 30 ganger i sekundet, eller straks når museknappen endres. */
   packet(dt: number): PlayerInput | null {
-    this.sendT -= dt; if (this.sendT > 0 && this.use === this.lastUse) return null; this.sendT = 1 / 30; this.lastUse = this.use; const b = this.body;
-    return { n: ++this.n, mode: b.mode, p: [...b.p], yaw: b.yaw, pitch: b.pitch, speed: Math.hypot(b.v[0], b.v[2]), tool: this.tool, use: this.use, warp: this.warp, thr: this.thr, rud: this.rud };
+    const use = this.held || this.tap; this.sendT -= dt; if (this.sendT > 0 && use === this.lastUse) return null; this.sendT = 1 / 30; this.lastUse = use; this.tap = false; const b = this.body;
+    return { n: ++this.n, mode: b.mode, p: [...b.p], yaw: b.yaw, pitch: b.pitch, speed: Math.hypot(b.v[0], b.v[2]), tool: this.tool, use, warp: this.warp, thr: this.thr, rud: this.rud };
   }
   look(dx: number, dy: number, sens: number, inv: boolean) { const b = this.body, k = 0.0022 * sens; b.yaw -= dx * k; b.pitch = clamp(b.pitch - dy * k * (inv ? -1 : 1), -1.5, 1.5); }
   get eye(): Vec3 { return [0, this.body.down > 0.15 ? 0.45 : EYE + this.lift, 0]; }

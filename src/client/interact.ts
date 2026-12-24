@@ -31,9 +31,9 @@ export function actions(lp: LocalPlayer, s: Snapshot, g: GameState, look: Vec3, 
   if (b.down > 0.1) return out;
   const line = s.ln.find((l) => l.pid === lp.me), motor = def.stations[0]!, near = (p: Vec3, r: number) => Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) < r;
   const carry = me.carry ? s.it.find((i) => i.id === me.carry) : null;
+  if (canDock) out.push({ key: 'R', text: 'Legg til kai og selg', cmd: { k: 'dock' } }); // egen tast, så ingen avslutter turen på refleks
   if (line && line.land > 0) { out.push({ key: 'E', text: 'Hold: hal storfisken over ripa', cmd: { k: 'klepp' }, hold: true }); return out; }
   if (box) out.push(boxA);
-  if (canDock) out.push({ key: 'E', text: 'Legg til kai og selg', cmd: { k: 'dock' } });
   if (!me.helm && !carry) for (const l of s.ln) if (l.pid !== lp.me && l.land > 0 && dist(l.p, toWorld(pl, b.p)) < 3) { out.push({ key: 'E', text: `Hold: klepp fisken til ${g.players.find((p) => p.id === l.pid)?.name ?? 'vennen'}`, cmd: { k: 'klepp' }, hold: true }); break; }
   if (!me.helm) for (const p of s.pl) if (p.id !== lp.me && p.mode === 'uti' && dist(p.p, toWorld(pl, b.p)) < 3.3) { out.push({ key: 'E', text: `Dra opp ${g.players.find((x) => x.id === p.id)?.name ?? 'vennen'}`, cmd: { k: 'pull', pid: p.id } }); break; }
   if (carry) {
@@ -44,7 +44,7 @@ export function actions(lp: LocalPlayer, s: Snapshot, g: GameState, look: Vec3, 
   const w = def.stations.find((x) => x.id === 'winsj'); if (w && !me.helm && near(w.pos, w.radius)) out.push({ key: 'E', text: 'Bruk vinsjen', cmd: { k: 'winch' } });
   const aim = (p: Vec3) => { const d = sub(toWorld(pl, p), eyeW); return dot(norm([d[0], 0, d[2]]), norm([look[0], 0, look[2]])) > 0.35 || Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) < 0.45; };
   if (near(motor.pos, motor.radius) && (me.helm || (!line && aim(motor.pos)))) { out.push({ key: 'E', text: s.boat.engine ? 'Stopp motoren' : g.boat === 'jolle' ? 'Rykk i startsnora' : 'Start motoren', cmd: { k: 'motor' } }); if (!me.helm && !s.pl.some((p) => p.helm)) out.push({ key: 'F', text: 'Ta roret', cmd: { k: 'helm', on: true } }); }
-  if (line?.s === 'venter' && !out.length) out.push({ key: 'KLIKK', text: 'Rykk i snøret av og til', cmd: { k: 'honk' } }, { key: 'Q', text: 'Sveiv inn', cmd: { k: 'drop' } });
+  if (line?.s === 'venter' && !out.some((a) => a.key === 'E')) out.push({ key: 'KLIKK', text: 'Rykk i snøret av og til', cmd: { k: 'honk' } }, { key: 'Q', text: 'Sveiv inn', cmd: { k: 'drop' } });
   if (me.helm) out.push({ key: 'F', text: 'Slipp roret', cmd: { k: 'helm', on: false } });
   const seen = new Set<string>(); return out.filter((a) => !seen.has(a.key) && seen.add(a.key));
 }
