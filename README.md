@@ -1,0 +1,29 @@
+# Siste hal
+
+Roguelite fiske-friendslop i nettleseren, for én til fire. Fire voksne, én jolle og en kvote dere ikke klarer.
+
+**Spill:** https://davelul.github.io/friendslop/
+
+Lag en tur, send lenken til vennene, og prat på Discord. Vekt er alt: står alle på samme side, går dere rundt.
+
+## Styring
+| Tast | Gjør |
+|---|---|
+| WASD, mus | Gå og se |
+| Mellomrom / Shift | Hopp / løp |
+| Venstre museknapp | Kast, krok, sveiv, slå, øs, kast det du bærer |
+| E | Motor, plukk opp, legg i stampen, klatre, dra opp venner, legg til kai |
+| F / Q / G | Ta roret / slipp / tut |
+| 1, 2, 3 | Stang, øsekar, klubbe |
+
+**Fiske:** Hold for å lade, slipp for å kaste. Klikk når det napper. Hold for å sveive, slipp når fisken rykker. Svim fisken med klubba og legg den i stampen. Storfisk må kleppes: hold E, eller la en venn gjøre det.
+
+## Utvikling
+```
+npm install
+npm run dev      # http://127.0.0.1:5173
+npm test         # fysikk, hele turer med roboter, nettverk med lagg
+npm run build
+npm run deploy   # bygger og legger dist på grenen gh-pages
+```
+Se [DESIGN.md](DESIGN.md) for oppbyggingen. Verten er fasit. Lukker verten fanen, er turen over. Noen nett blokkerer direkte forbindelse mellom spillere.

@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import { BOATS, type BoatKind } from '../sim/boats';
+import { FISH } from '../sim/content';
+import { add, qheading, qmul, qnlerp, qrot, qyaw, type Vec3 } from '../sim/math';
+import type { GameEvent, GameState, ItemSnap, Pid, Snapshot } from '../sim/types';
+import { makeWaves, waterHeight, type Wave } from '../sim/waves';
+import { Environment } from '../render/environment';
+import { models } from '../render/models/index';
+import type { BoatModel, DraugModel, FishModel, HandsModel, PlayerModel, Quality } from '../render/api';
+import { toWorld } from '../sim/player';
+import type { LocalPlayer } from './local';
+
+type Loot = ReturnType<typeof models.makeLoot>;
+interface ItemView { group: THREE.Group; fish?: FishModel; loot?: Loot; key: string; inHand: boolean }
+const V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+
+class LineView {
+  mesh: THREE.Mesh; bob = models.makeBobber(); private pos = new Float32Array(25 * 2 * 3);
+  constructor() {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); const idx: number[] = []; for (let i = 0; i < 24; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf4f0e0, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
+  }
+  set(a: THREE.Vector3, b: THREE.Vector3, sag: number, cam: THREE.Camera, hot: number) {
+    const p = this.pos, side = new THREE.Vector3(), dir = new THREE.Vector3().subVectors(b, a), c = new THREE.Vector3(), eye = cam.position;
+    for (let i = 0; i <= 24; i++) { const k = i / 24; c.copy(a).addScaledVector(dir, k); c.y -= Math.sin(k * Math.PI) * sag; side.crossVectors(dir, V.subVectors(eye, c)).normalize().multiplyScalar(0.0011 * Math.max(1.4, c.distanceTo(eye))); p[i * 6] = c.x + side.x; p[i * 6 + 1] = c.y + side.y; p[i * 6 + 2] = c.z + side.z; p[i * 6 + 3] = c.x - side.x; p[i * 6 + 4] = c.y - side.y; p[i * 6 + 5] = c.z - side.z; }
+    (this.mesh.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true; (this.mesh.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.95 - hot * 0.7, 0.88 - hot * 0.75);
+  }
+}
+
+/** Setter sammen scenen fra et øyeblikksbilde. Eier ingen regler. */
+export class Stage {
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(72, 1, 0.06, 6000); env: Environment; hands: HandsModel; waves: Wave[]; waveSeed: number;
+  private boat!: BoatModel; private kind: BoatKind | null = null; private players = new Map<Pid, { m: PlayerModel; gull: ReturnType<typeof models.makeGull>; look: string }>(); private items = new Map<number, ItemView>(); private lines = new Map<Pid, LineView>();
+  private spots = new Map<number, ReturnType<typeof models.makeSpotMarker>>(); private harbor: ReturnType<typeof models.makeHarbor> | null = null; private harborReg = -1; private draug: DraugModel | null = null; private draugLook = ''; private t = 0; private handFish: THREE.Group; private lastBoat: Vec3 = [0, 0, 0]; boatV: Vec3 = [0, 0, 0]; private lastT = 0; private kick = 0; eyeW: Vec3 = [0, 2, 0]; look: Vec3 = [0, 0, -1]; private menuA = 0;
+  constructor(canvas: HTMLCanvasElement, seed: number, public quality: Quality) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.waveSeed = seed; this.waves = makeWaves(seed);
+    this.camera.rotation.order = 'YXZ'; this.env = new Environment(this.renderer, this.scene, this.camera, seed, quality); this.hands = models.makeHands(); this.handFish = new THREE.Group(); this.hands.scene.add(this.handFish); this.resize();
+  }
+  resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.quality === 'hoy' ? 1.75 : this.quality === 'middels' ? 1.25 : 0.8)); this.renderer.setSize(w, h, false); for (const c of [this.camera, this.hands.camera]) { c.aspect = w / h; c.updateProjectionMatrix(); } this.env.resize(w, h); }
+  setQuality(q: Quality) { this.quality = q; this.env.setQuality(q); this.resize(); }
+  water(x: number, z: number, s: Snapshot) { return waterHeight(this.waves, x, z, s.t, s.sea); }
+
+  private sync(s: Snapshot, g: GameState, me: Pid, dt: number) {
+    if (g.seed !== this.waveSeed) { this.waveSeed = g.seed; this.waves = makeWaves(g.seed); this.env.setSeed(g.seed); }
+    if (this.kind !== g.boat) { if (this.kind) this.scene.remove(this.boat.group); this.boat = models.makeBoat(g.boat); this.kind = g.boat; this.scene.add(this.boat.group); }
+    const reg = Math.min(2, g.region); if (reg !== this.harborReg) { if (this.harbor) this.scene.remove(this.harbor.group); this.harbor = models.makeHarbor(reg); this.harborReg = reg; this.scene.add(this.harbor.group); }
+    const dT = s.t - this.lastT; if (dT > 1e-4) { const k = Math.min(1, dT * 12); for (let i = 0; i < 3; i++) this.boatV[i] = this.boatV[i]! + ((s.boat.p[i]! - this.lastBoat[i]!) / dT - this.boatV[i]!) * k; if (Math.hypot(...this.boatV) > 40) this.boatV = [0, 0, 0]; this.lastBoat = [...s.boat.p]; this.lastT = s.t; }
+    const night = Math.max(0, Math.min(1, (s.day - 0.42) / 0.12)) * (s.day > 0.93 ? (1 - s.day) / 0.07 : 1), b = s.boat;
+    this.boat.group.position.set(...b.p); this.boat.group.quaternion.set(...b.q); this.boat.update(b, dt, this.t, Math.max(night, s.storm * 0.7), g.upgrades); this.harbor!.update(dt, this.t, night);
+
+    // Folk
+    const seen = new Set<Pid>();
+    for (const p of s.pl) {
+      const inf = g.players.find((x) => x.id === p.id); if (!inf) continue; seen.add(p.id); let v = this.players.get(p.id); if (!v) { v = { m: models.makePlayer(), gull: models.makeGull(), look: '' }; this.players.set(p.id, v); this.scene.add(v.m.group, v.gull.group); }
+      const lk = `${inf.color}|${inf.hat}|${inf.name}`; if (lk !== v.look) { v.look = lk; v.m.setLook(inf.color, inf.hat, inf.name); }
+      const dead = p.mode === 'maake', mine = p.id === me; v.gull.group.visible = dead && !mine; v.m.group.visible = !dead && !(mine && this.firstPerson);
+      if (dead) { v.gull.group.position.set(...p.p); v.gull.group.rotation.set(0, p.yaw, 0); v.gull.update(dt, this.t, p.speed); }
+      else { this.pose(v.m.group, p.mode === 'dekk', p.p, p.yaw, s); if (v.m.group.visible) v.m.update(p, dt, this.t); }
+    }
+    for (const [id, v] of this.players) if (!seen.has(id)) { this.scene.remove(v.m.group, v.gull.group); this.players.delete(id); }
+
+    // Draugen låner ansiktet til noen
+    if (s.dr) {
+      const c = g.players.find((x) => x.id === s.dr!.copy) ?? g.players[0]; if (!this.draug) { this.draug = models.makeDraug(); this.scene.add(this.draug.group); } this.draug.group.visible = true;
+      if (c) { const lk = `${c.color}|${c.hat}|${c.name}`; if (lk !== this.draugLook) { this.draugLook = lk; this.draug.setLook(c.color, c.hat, c.name); } } this.pose(this.draug.group, s.dr.frame === 'b', s.dr.p, s.dr.yaw, s); this.draug.setReveal(s.dr.reveal);
+      this.draug.update({ id: -1, mode: s.dr.frame === 'b' ? 'dekk' : 'uti', p: s.dr.p, yaw: s.dr.yaw, pitch: 0, tool: 'stang', carry: 0, helm: false, swing: 0, down: 0, hp: 100, air: 1, speed: s.dr.reveal >= 1 ? 1.8 : 0.9 }, dt, this.t);
+    } else if (this.draug) this.draug.group.visible = false;
+
+    // Løse ting
+    const live = new Set<number>(); this.handFish.visible = false;
+    for (const i of s.it) {
+      live.add(i.id); const key = `${i.kind}${i.fish}${i.mut}`; let v = this.items.get(i.id); if (v && v.key !== key) { v.group.parent?.remove(v.group); this.items.delete(i.id); v = undefined; }
+      if (!v) { const f = i.kind === 'fisk' ? models.makeFish(i.fish!, i.mut) : undefined, l = f ? undefined : models.makeLoot(i.kind as 'mine' | 'vrakgods'); v = { group: (f ?? l)!.group, fish: f, loot: l, key, inHand: false }; if (i.fish) { const d = FISH[i.fish], avg = (d.kg[0] + d.kg[1]) / 2; v.group.scale.setScalar(Math.max(0.65, Math.min(2.1, Math.cbrt(i.kg / avg)))); } this.items.set(i.id, v); this.scene.add(v.group); }
+      this.putItem(v, i, s, me); v.fish?.update({ alive: i.alive, stun: i.stun, carried: i.by >= 0, t: this.t }, dt); v.loot?.update({ fuse: i.fuse, t: this.t });
+    }
+    for (const [id, v] of this.items) if (!live.has(id)) { v.group.parent?.remove(v.group); this.items.delete(id); }
+
+    // Fiskefelt
+    const sp = new Set<number>(); for (const x of g.spots) { sp.add(x.id); let v = this.spots.get(x.id); if (!v) { v = models.makeSpotMarker(x.kind); this.spots.set(x.id, v); this.scene.add(v.group); } v.group.position.set(x.p[0], this.water(x.p[0], x.p[2], s) * 0.6, x.p[2]); v.update(dt, this.t); }
+    for (const [id, v] of this.spots) if (!sp.has(id)) { this.scene.remove(v.group); this.spots.delete(id); }
+    return night;
+  }
+  private pose(o: THREE.Object3D, onDeck: boolean, p: Vec3, yaw: number, s: Snapshot) { if (onDeck) { o.position.set(...toWorld({ p: s.boat.p, q: s.boat.q, capsized: false, def: BOATS.jolle }, p)); o.quaternion.set(...qmul(s.boat.q, qyaw(yaw))); } else { o.position.set(...p); o.quaternion.set(...qyaw(yaw)); } }
+  private putItem(v: ItemView, i: ItemSnap, s: Snapshot, me: Pid) {
+    const g = v.group;
+    if (i.by >= 0) {
+      if (i.by === me && this.firstPerson) { if (g.parent !== this.handFish) this.handFish.add(g); this.handFish.visible = true; const len = (i.fish ? FISH[i.fish].shape.len : 0.5) * g.scale.x; this.handFish.position.set(0, -0.42 - Math.min(0.25, len * 0.12), -0.75 - len * 0.22); this.handFish.rotation.set(0.15, 0, i.alive ? Math.sin(this.t * 17) * 0.25 : 0.1); g.position.set(0, 0, 0); g.rotation.set(0, Math.PI / 2, 0); return; }
+      const h = this.players.get(i.by); if (h) { if (g.parent !== this.scene) this.scene.add(g); const pl = s.pl.find((p) => p.id === i.by); (pl?.mode === 'maake' ? h.gull.group : h.m.hand).getWorldPosition(g.position); if (pl?.mode === 'maake') g.position.y -= 0.35; (pl?.mode === 'maake' ? h.gull.group : h.m.group).getWorldQuaternion(g.quaternion); g.quaternion.multiply(Q.setFromAxisAngle(V.set(0, 1, 0), Math.PI / 2)); return; }
+    }
+    if (g.parent !== this.scene) this.scene.add(g); Q.setFromEuler(E.set(0, i.yaw, i.roll));
+    if (i.frame === 'b') { g.position.set(...toWorld({ p: s.boat.p, q: s.boat.q, capsized: false, def: BOATS.jolle }, i.p)); g.quaternion.set(...s.boat.q).multiply(Q); } else { g.position.set(...i.p); g.quaternion.copy(Q); }
+  }
+  firstPerson = false;
+
+  /** tilt: hvor mye kameraet følger krengningen */
+  frame(s: Snapshot, g: GameState, me: Pid, lp: LocalPlayer | null, dt: number, tilt: number) {
+    this.t += dt; const playing = g.phase === 'dag' || g.phase === 'kveld' || g.phase === 'natt'; this.firstPerson = playing && !!lp; const night = this.sync(s, g, me, dt), cam = this.camera, mp = s.pl.find((p) => p.id === me);
+    if (this.firstPerson && lp) {
+      const b = lp.body, e = lp.eye; this.kick += ((b.down > 0.15 ? 1 : 0) - this.kick) * Math.min(1, dt * 9);
+      if (b.mode === 'dekk') { const w = toWorld(lp.place(s, g), b.p), h = qheading(s.boat.q), q = qnlerp(qyaw(h), s.boat.q, tilt); this.eyeW = add(w, qrot(s.boat.q, e)); cam.quaternion.set(...qmul(q, qyaw(b.yaw))); }
+      else { const lift = b.mode === 'uti' ? e : ([0, 0.15, 0] as Vec3); this.eyeW = add(b.p, lift); if (b.mode === 'uti') this.eyeW[1] = Math.max(this.eyeW[1], this.water(this.eyeW[0], this.eyeW[2], s) + (g.upgrades.blyhyre ? -0.4 : 0.22)); cam.quaternion.set(...qyaw(b.yaw)); }
+      cam.quaternion.multiply(Q.setFromEuler(E.set(b.pitch, 0, 0))); const sh = lp.shake * lp.shake; if (sh > 0.001 || this.kick > 0.01) cam.quaternion.multiply(Q.setFromEuler(E.set(Math.sin(this.t * 47) * 0.05 * sh, Math.cos(this.t * 39) * 0.05 * sh, this.kick * 0.9 + Math.sin(this.t * 31) * 0.07 * sh)));
+      cam.position.set(...this.eyeW); if (cam.fov !== 74) { cam.fov = 74; cam.updateProjectionMatrix(); }
+    } else {
+      this.menuA += dt * 0.045; const hav = g.phase === 'havn' || g.phase === 'tap' || g.phase === 'seier', a = hav ? -0.7 + Math.sin(this.menuA) * 0.35 : -0.55 + Math.sin(this.menuA * 1.3) * 0.5, r = g.boat === 'sjark' ? (hav ? 13 : 12) : hav ? 8.5 : 6.5, x = s.boat.p[0] - Math.sin(-a) * r - (hav ? 2 : 0), z = s.boat.p[2] + Math.cos(a) * r;
+      cam.position.set(x, Math.max(this.water(x, z, s) + 0.55, s.boat.p[1] + (g.boat === 'sjark' ? 2.4 : 1.35)), z); cam.lookAt(s.boat.p[0] + (hav ? 1 : 0), s.boat.p[1] + 1.1, s.boat.p[2]); this.eyeW = cam.position.toArray(); if (cam.fov !== 58) { cam.fov = 58; cam.updateProjectionMatrix(); }
+    }
+    cam.updateMatrixWorld(); cam.getWorldDirection(V); this.look = [V.x, V.y, V.z];
+
+    const mine = s.ln.find((l) => l.pid === me), carry = !!mp?.carry, H = this.hands;
+    if (this.firstPerson && lp && mp) H.update({ tool: lp.tool, carry, swing: mp.swing, charge: mine?.s === 'lader' ? mine.power : 0, tension: mine?.s === 'kamp' ? mine.tension : 0, reeling: lp.use && mine?.s === 'kamp', helm: mp.helm, speed: Math.hypot(lp.body.v[0], lp.body.v[2]), night, hidden: mp.mode !== 'dekk' || lp.body.down > 0.15 }, dt, this.t);
+    H.scene.updateMatrixWorld();
+    const act = new Set<Pid>(); const a = new THREE.Vector3(), z = new THREE.Vector3();
+    for (const l of s.ln) {
+      if (l.s === 'lader') continue; act.add(l.pid); let v = this.lines.get(l.pid); if (!v) { v = new LineView(); this.lines.set(l.pid, v); this.scene.add(v.mesh, v.bob); }
+      if (l.pid === me && this.firstPerson) { H.camera.updateMatrixWorld(); H.rodTip.getWorldPosition(a).project(H.camera); a.z = 0.5; a.unproject(cam).sub(cam.position).normalize().multiplyScalar(1.7).add(cam.position); } else { const p = this.players.get(l.pid); if (!p) continue; p.m.group.updateMatrixWorld(); p.m.rodTip.getWorldPosition(a); }
+      z.set(...l.p); if (l.s === 'napp') z.y -= 0.12 + Math.abs(Math.sin(this.t * 22)) * 0.16; v.bob.position.copy(z); v.bob.visible = l.s !== 'kamp'; v.mesh.visible = v.bob.visible || l.land === 0; v.set(a, z, l.s === 'kamp' ? Math.max(0, 0.35 - l.tension) * 1.5 : l.s === 'flyr' ? 0.3 : Math.min(1.3, l.dist * 0.07), cam, l.s === 'kamp' ? Math.min(1, l.tension) : 0);
+    }
+    for (const [id, v] of this.lines) if (!act.has(id)) { this.scene.remove(v.mesh, v.bob); v.mesh.geometry.dispose(); this.lines.delete(id); }
+    this.env.update({ t: s.t, sea: s.sea, day: s.day, storm: s.storm, region: Math.min(2, g.region), boat: s.boat, boatKind: g.boat, boatSpeed: Math.hypot(this.boatV[0], this.boatV[2]), boatVisible: true }, dt);
+    this.env.render(this.firstPerson && mp?.mode === 'dekk' ? { scene: H.scene, camera: H.camera } : undefined);
+  }
+  event(e: GameEvent, s: Snapshot) {
+    if (e.k === 'splash') this.env.splash(e.p, e.big); else if (e.k === 'boom') this.env.explosion(e.p); else if (e.k === 'thunder') this.env.lightning(); else if (e.k === 'zap') this.env.zap(e.from, e.to);
+    else if (e.k === 'overboard') this.env.splash([e.p[0], this.water(e.p[0], e.p[2], s), e.p[2]], 2.6); else if (e.k === 'bail') this.env.splash([e.p[0] + 0.8, this.water(e.p[0], e.p[2], s), e.p[2]], 0.6); else if (e.k === 'capsize') this.env.splash([...s.boat.p] as Vec3, 6);
+  }
+  clear() { for (const v of this.items.values()) v.group.parent?.remove(v.group); this.items.clear(); }
+}

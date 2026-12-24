@@ -1,0 +1,45 @@
+import { BOATS, halfWidth, insideHull } from '../sim/boats';
+import { FISH, MUTATIONS, fishTitle } from '../sim/content';
+import { add, dist, dot, norm, qrot, sub, type Vec3 } from '../sim/math';
+import type { Cmd, GameState, ItemSnap, Snapshot } from '../sim/types';
+import type { LocalPlayer } from './local';
+import { toLocal, toWorld } from '../sim/player';
+
+export interface Action { key: string; text: string; cmd: Cmd; hold?: boolean }
+const kr = (n: number) => `${Math.round(n)} kr`;
+export const itemName = (i: ItemSnap) => (i.kind === 'mine' ? 'sjømine' : i.kind === 'vrakgods' ? 'vrakgods' : fishTitle(i.fish!, i.mut).toLowerCase());
+const kgText = (n: number) => `${n < 10 ? n.toFixed(1).replace('.', ',') : Math.round(n)} kg`;
+
+/** Hva E og F gjør akkurat nå. Verten sjekker alltid på nytt. */
+export function actions(lp: LocalPlayer, s: Snapshot, g: GameState, look: Vec3, eyeW: Vec3, canDock: boolean): Action[] {
+  const out: Action[] = [], b = lp.body, me = s.pl.find((p) => p.id === lp.me), def = BOATS[g.boat], pl = lp.place(s, g); if (!me) return out;
+  const wp = (i: ItemSnap): Vec3 => (i.frame === 'b' ? toWorld(pl, i.p) : i.p);
+  const pickable = (r: number, max = 1e9) => {
+    let best: ItemSnap | null = null, bs = 0.55; const feet = b.mode === 'dekk' ? toWorld(pl, b.p) : b.p;
+    for (const i of s.it) { if (i.by >= 0 || i.kg > max) continue; const w = wp(i); if (dist(w, feet) > r) continue; const d = sub(w, eyeW), c = dot(norm(d), look), near = dist(w, feet) < 0.9 ? 0.2 : 0; const sc = c + near + (i.kind === 'mine' ? 0.15 : 0); if (sc > bs) { bs = sc; best = i; } }
+    return best;
+  };
+  if (b.mode === 'maake') { const i = me.carry ? null : pickable(2.4, 14); if (i) out.push({ key: 'E', text: `Stjel ${itemName(i)}`, cmd: { k: 'pick', item: i.id } }); if (me.carry) out.push({ key: 'Q', text: 'Slipp byttet', cmd: { k: 'drop' } }); return out; }
+  if (b.mode === 'uti') {
+    if (s.boat.capsized) { if (dist(b.p, s.boat.p) < def.length / 2 + 2) out.push({ key: 'E', text: s.boat.right >= 1 ? 'Den kommer rundt!' : `Vipp båten rundt! ${Math.round(s.boat.right * 100)} %`, cmd: { k: 'right' } }); }
+    else { const l = toLocal(pl, b.p); if (insideHull(def, l[0], l[2], -1.45)) out.push(g.upgrades.blyhyre && me.air < 0.75 ? { key: '!', text: 'Blyhyret er for tungt. Rop på noen', cmd: { k: 'honk' } } : { key: 'E', text: 'Klatre om bord', cmd: { k: 'climb' } }); }
+    return out;
+  }
+  const line = s.ln.find((l) => l.pid === lp.me), motor = def.stations[0]!, near = (p: Vec3, r: number) => Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) < r;
+  const carry = me.carry ? s.it.find((i) => i.id === me.carry) : null;
+  if (line && line.land > 0) { out.push({ key: 'E', text: 'Hold: hal storfisken over ripa', cmd: { k: 'klepp' }, hold: true }); return out; }
+  if (canDock) out.push({ key: 'E', text: 'Legg til kai og selg', cmd: { k: 'dock' } });
+  if (!me.helm && !carry) for (const l of s.ln) if (l.pid !== lp.me && l.land > 0 && dist(l.p, toWorld(pl, b.p)) < 3) { out.push({ key: 'E', text: `Hold: klepp fisken til ${g.players.find((p) => p.id === l.pid)?.name ?? 'vennen'}`, cmd: { k: 'klepp' }, hold: true }); break; }
+  if (!me.helm) for (const p of s.pl) if (p.id !== lp.me && p.mode === 'uti' && dist(p.p, toWorld(pl, b.p)) < 3.3) { out.push({ key: 'E', text: `Dra opp ${g.players.find((x) => x.id === p.id)?.name ?? 'vennen'}`, cmd: { k: 'pull', pid: p.id } }); break; }
+  if (carry) {
+    const st = def.stations.find((x) => x.id === 'kasse'); if (st && carry.kind !== 'mine' && near(st.pos, st.radius + 0.3)) out.push(carry.kg > def.holdKg ? { key: '!', text: 'For stor for stampen', cmd: { k: 'honk' } } : s.boat.hold >= def.holdN ? { key: '!', text: 'Fullt. Den må ligge løst', cmd: { k: 'honk' } } : { key: 'E', text: `Legg i ${g.boat === 'jolle' ? 'stampen' : 'kassa'} (${s.boat.hold}/${def.holdN})`, cmd: { k: 'store' } });
+    out.push({ key: 'Q', text: 'Slipp', cmd: { k: 'drop' } }); return out;
+  }
+  if (!me.helm) { const i = pickable(2.3); if (i && !(line && line.s !== 'venter')) out.push({ key: 'E', text: i.kind === 'mine' ? 'Ta mina. Fort!' : `Ta ${itemName(i)} (${kgText(i.kg)}, ${kr(i.value)})`, cmd: { k: 'pick', item: i.id } }); }
+  const w = def.stations.find((x) => x.id === 'winsj'); if (w && near(w.pos, w.radius)) out.push({ key: 'E', text: 'Bruk vinsjen', cmd: { k: 'winch' } });
+  if (near(motor.pos, motor.radius)) { out.push({ key: 'E', text: s.boat.engine ? 'Stopp motoren' : g.boat === 'jolle' ? 'Rykk i startsnora' : 'Start motoren', cmd: { k: 'motor' } }); if (!me.helm && !s.pl.some((p) => p.helm)) out.push({ key: 'F', text: 'Ta roret', cmd: { k: 'helm', on: true } }); }
+  if (me.helm) out.push({ key: 'F', text: 'Slipp roret', cmd: { k: 'helm', on: false } });
+  const seen = new Set<string>(); return out.filter((a) => !seen.has(a.key) && seen.add(a.key));
+}
+export function carryText(i: ItemSnap | undefined | null): string | null { return i ? (i.kind === 'mine' ? 'SJØMINE. Kast den!' : `${itemName(i)[0]!.toUpperCase()}${itemName(i).slice(1)}, ${kgText(i.kg)}`) : null; }
+export { FISH, MUTATIONS, add, qrot, halfWidth };
