@@ -12,12 +12,13 @@ Lag en tur, send lenken til vennene, og prat på Discord. Vekt er alt: står all
 | WASD, mus | Gå og se |
 | Mellomrom / Shift | Hopp / løp |
 | Venstre museknapp | Kast, krok, sveiv, slå, øs, kast det du bærer |
-| E | Motor, plukk opp, legg i stampen, klatre, dra opp venner |
+| E | Motor, plukk opp, legg på is, klatre, dra opp venner |
+| W / S ved roret | Gir opp og ned. Giret står når du går |
 | R | Legg til kai |
-| F / Q / G | Ta roret / slipp / tut |
+| F / Q / G | Ta roret eller sløy fisk / slipp / tut |
 | 1, 2, 3 | Stang, øsekar, klubbe |
 
-**Fiske:** Hold for å lade, slipp for å kaste. Klikk når det napper. Hold for å sveive, slipp når fisken rykker. Svim fisken med klubba og legg den i stampen. Storfisk må kleppes: hold E, eller la en venn gjøre det.
+**Fiske:** Hold for å lade, slipp for å kaste. Klikk når det napper. Hold for å sveive, slipp når fisken rykker, eller legg stanga mot pila. Klubb fisken til den sover, sløy den om du har tid, og legg den i kjølehylla. Storfisk må kleppes: hold E, eller la en venn gjøre det.
 
 **Til sjøs:** Møt brottsjøen med baugen. Tut eller klubb tyvmåka før den tar fisken. Kjør til kassa med flagget for gratis utstyr. Nattprisen stiger så lenge dere tør å bli.
 

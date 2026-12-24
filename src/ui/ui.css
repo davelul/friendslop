@@ -207,3 +207,18 @@ html { font-size: clamp(11.2px, min(1vw, 1.7778vh), 60px); }
 .havnavstand { background: #0b1c21; -webkit-text-stroke: 0; width: auto; margin-left: 0; padding: .16rem .5rem .08rem; translate: -50% 0; z-index: 2; } .felt { top: 7.6rem; } .lapper { top: 10.4rem; }
 .brott { position: absolute; left: 50%; top: 50%; width: 30rem; height: 30rem; margin: -15rem; pointer-events: none; } .brott i { position: absolute; inset: 0; } .brott i::before { content: ''; position: absolute; left: 50%; top: 0; width: 7rem; height: 4.4rem; margin-left: -3.5rem; background: var(--mønje); clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%); animation: brottpuls .5s infinite alternate ease-in-out; } @keyframes brottpuls { to { transform: translateY(-1.1rem) scale(1.18); } } .brott.nær i::before { animation-duration: .16s; } .brott.foran i::before { background: #ffcf35; }
 .brott b { position: absolute; left: 50%; bottom: -1rem; transform: translateX(-50%) rotate(-2deg); padding: .5rem 1.4rem .3rem; font: 2.5rem/1 var(--pensel); white-space: nowrap; color: #fffdf2; background: var(--mønje); } .grepet .brott { display: none; }
+
+.kamp .mot { position: absolute; left: -6rem; right: -6rem; top: 14.6rem; } .kamp .mot b { font: 2.2rem/1 var(--pensel); color: #7df0b4; -webkit-text-stroke: .5rem var(--blekk); paint-order: stroke fill; }
+.kamp .mot i { display: block; width: 0; height: 0; margin: 0 auto .5rem; border: 1.5rem solid transparent; border-right: 2.6rem solid #7df0b4; border-left: 0; animation: motv .32s ease-in-out infinite alternate; filter: drop-shadow(0 .2rem 0 var(--blekk)); } .kamp .mot.h i { border-left: 2.6rem solid #7df0b4; border-right: 0; animation-name: moth; } @keyframes motv { to { transform: translateX(-1.4rem); } } @keyframes moth { to { transform: translateX(1.4rem); } }
+.sløy { position: absolute; left: 50%; top: 13%; width: 26rem; margin-left: -13rem; text-align: center; color: #fffdf2; } .sløy h4 { margin: 0 0 .7rem; font: 3.2rem/1 var(--pensel); -webkit-text-stroke: .6rem var(--blekk); paint-order: stroke fill; }
+.sløy .stang { height: 1.1rem; background: var(--blekk); border: .22rem solid #fffdf2; } .sløy .stang i { display: block; height: 100%; background: #39c48f; transform-origin: 0 50%; } .sløy.ille .stang i { background: #ff4a2e; }
+.sløy p { margin: .6rem 0 0; font-size: 1.5rem; } .sløy p b { font: 2rem/1 var(--pensel); margin-right: .8rem; } .sløy p, .sløy p b { -webkit-text-stroke: .4rem var(--blekk); paint-order: stroke fill; } .sløyer .sikte, .sløyer .belte { opacity: 0; }
+/* Ordene skal kunne leses midt i klaskingen, og fangstkortet skal ikke dekke fisken man slår */
+.midtord { top: 44%; z-index: 3; } .skilt:not(:empty) ~ .midtord, .sh:has(.skilt:not(:empty)) .midtord { top: 47%; }
+.boks-plass { top: 41%; zoom: .74; } .sløy { top: auto; bottom: 17rem; } .sløyer .boks-plass, .sløyer .skilt { opacity: 0; }
+.sløy { bottom: auto; top: 11.5rem; } .sløyer .lapper { top: 23rem; } .sløyer .felt { opacity: 0; }
+.sh:has(.sløy:not(.av)) :is(.skilt, .boks-plass) { opacity: 0; } .sh:has(.sløy:not(.av)) .lapper { top: 23rem; }
+
+.vipp { position: absolute; left: 0; right: 0; top: 24%; display: grid; justify-items: center; gap: .5rem; z-index: 4; } .vipp b { font: 4.6rem/1 var(--pensel); color: #ff5a3c; -webkit-text-stroke: .8rem var(--blekk); paint-order: stroke fill; animation: skjelv .09s linear infinite alternate; }
+.vipp i { width: 5rem; height: 5rem; background: #ffe14d; clip-path: polygon(50% 0, 100% 55%, 70% 55%, 70% 100%, 30% 100%, 30% 55%, 0 55%); filter: drop-shadow(0 .25rem 0 var(--blekk)); }
+.sh:has(.vipp:not(.av)) :is(.skilt, .lapper, .sløy, .boks-plass) { opacity: 0; }

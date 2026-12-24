@@ -3,7 +3,7 @@ import type { GameEvent, GameState, Pid } from '../sim/types';
 import type { MetaSave } from './api';
 import { FISH, MUTATIONS, RARITY_NAME, REGIONS, UPGRADES } from '../sim/content';
 import { fishSvg, icon } from './art';
-import { burst, calm, h, kg, kick, kr } from './dom';
+import { burst, calm, h, kg, kick, kr, pick } from './dom';
 import type { Hud } from './hud';
 
 type CatchE = Extract<GameEvent, { k: 'catch' }>;
@@ -19,7 +19,7 @@ const BURST = [['#fffdf2', '#b9d2d6'], ['#5fe0b0', '#fffdf2', '#1f8a6b'], ['#6fb
 export class Cards {
   el = h('div', { class: 'kort', 'aria-live': 'polite' });
   private toasts = h('div', { class: 'lapper' }); private signs = h('div', { class: 'skilt' }); private mid = h('div', { class: 'midtord' }); private tin = h('div', { class: 'boks-plass' }); private mini = h('div', { class: 'mini' });
-  private known = new Map<string, number>(); private tinT = 0; private signT = 0; private bathT = 0; private lastToast = ''; private lastToastE: HTMLElement | null = null; private n = 1;
+  private hits = 0; private known = new Map<string, number>(); private tinT = 0; private signT = 0; private bathT = 0; private lastToast = ''; private lastToastE: HTMLElement | null = null; private n = 1;
   constructor(meta: MetaSave, private hud: Hud, private state: () => GameState | null) {
     for (const [k, v] of Object.entries(meta.lexicon)) this.known.set(k, v.maxKg);
     this.el.append(this.mid, this.signs, this.tin, this.mini, this.toasts);
@@ -65,6 +65,15 @@ export class Cards {
       case 'hooked': if (e.pid === me) this.word('Den sitter!', 'bra'); break;
       case 'snap': if (e.pid === me) { this.word('Røk!', 'ille'); this.toast('Snøret røk. Fisken forteller om deg nå', 'ille'); } break;
       case 'escaped': if (e.pid === me) this.word('Den stakk', 'grå'); break;
+      case 'klask': {
+        if (e.by !== me) { if (e.flat) this.toast(`${name(e.by)} laget fiskepudding`, 'rar'); break; }
+        if (e.flat) { this.word('FISKEPUDDING!', 'ille'); break; } if (e.dead && !e.combo) { this.word(pick(['Den er død', 'Slutt', 'Hva har den gjort deg?', 'Mamma ser deg']), 'grå'); break; }
+        this.hits++; this.word(e.dead ? (e.air ? 'I LUFTA! GOD NATT' : pick(['GOD NATT!', 'KLASK!', 'SOV GODT!', 'FERDIG!', 'BOINK!'])) : e.air ? 'I LUFTA! +12 %' : `${pick(['KLASK', 'SMAKK', 'DUNK', 'SPLATT', 'BONK'])}!${e.left > 1 ? ` ${e.left} igjen` : ' En til'}`, e.dead ? 'bra' : ''); break;
+      }
+      case 'sloyd': if (e.pid === me) { this.word(e.name, e.mul >= 1.3 ? 'bra' : 'ille'); this.toast(`Sløyd: pris ×${String(e.mul).replace('.', ',')}${e.kr > 0 ? `, +${kr(e.kr)}` : ''}${e.hit >= 0 ? `. ${name(e.hit)} fikk innvollene` : ''}`, e.mul >= 1.3 ? 'bra' : 'ille'); } else if (e.hit === me) this.word('INNVOLLER!', 'ille'); else this.toast(`${name(e.pid)} sløyde: ${e.name}`, 'rar'); break;
+      case 'is': if (e.what === 'rømning') this.word('RØMNING!', 'ille'); break;
+      case 'inkasso': if (e.what === 'kommer') this.sign('Kyst Inkasso AS', 'Han er med på turen. Han veier 95 kilo og tar betalt i fisk.', 'ille', 5500); break;
+      case 'beist': if (e.id === 'lokk' && e.what === 'avslort') this.sign('IKKE EN KAI', 'Full gass vekk, eller kast noe i gapet.', 'natt', 4200); else if (e.id === 'orm' && e.what === 'kommer') this.sign('Sjøormen', 'Den er sulten. Kast en fisk på sjøen.', 'natt', 4500); else if (e.id === 'lokk' && e.what === 'svelger') this.sign('Svelget', 'Slå på alt. Den er kilen.', 'natt', 4500); else if (e.what === 'kile') this.word(pick(['HIHI', 'HÆ-HÆ', 'IKKE DER', 'HO-HO']), 'bra'); else if (e.what === 'au') this.word('AU!', 'bra'); break;
       case 'hurt': if (e.pid === me) this.hud.hurt(); break;
       case 'overboard': clearTimeout(this.bathT); this.bathT = window.setTimeout(() => this.toast(e.pid === me ? 'Du er i sjøen. Svøm mot båten' : `${name(e.pid)} gikk over bord`, 'ille'), 70); break; // verten sier selv fra når noen ble dyttet
       case 'climb': if (e.pid !== me) this.toast(`${name(e.pid)} er om bord igjen. Våt`, 'bra'); break;

@@ -65,7 +65,7 @@ export class Harbor {
     const id = ++this.run, live = () => id === this.run; let fast = calm(); this.busy = true; this.skip = () => { fast = true; wake?.(); }; let wake: (() => void) | null = null;
     const nap = (ms: number) => new Promise<void>((r) => { if (fast) return r(); const t = setTimeout(r, ms); wake = () => { clearTimeout(t); r(); }; });
     this.cash.textContent = kr(H.cashBefore); this.next.textContent = 'Hopp over'; this.next.classList.remove('grå');
-    const rows = h('div', { class: 'linjer' }), tot = h('strong', null, '0 kr'), combo = h('div', { class: 'kombo av' }, h('b'), h('span', null, 'seriebonus')), stamp = h('div', { class: 'dom' }), kvot = h('span', null, kr(H.quota) + (H.taxed ? ` (${num(H.taxed)} fordi inkassoen har sett kassa)` : ''));
+    const rows = h('div', { class: 'linjer' }), tot = h('strong', null, '0 kr'), combo = h('div', { class: 'kombo av' }, h('b'), h('span', null, 'seriebonus')), stamp = h('div', { class: 'dom' }), kvot = h('span', null, kr(H.quota) + (H.gjeld ? ` (${num(H.gjeld)} er gjeld)` : H.taxed ? ` (${num(H.taxed)} fordi inkassoen har sett kassa)` : ''));
     const paper = h('div', { class: 'ark sluttseddel' },
       h('header', null, h('div', null, h('h2', null, 'Sluttseddel'), h('p', null, WHY[H.reason])), h('dl', null, h('dt', null, 'Mottak'), h('dd', null, REGIONS[g.region]?.name ?? 'Overtid'), h('dt', null, 'Nr.'), h('dd', null, String(1000 + (g.seed * 7 + g.region * 131 + g.leg * 17 + g.overtime * 53) % 9000 | 0)))),
       h('div', { class: 'rad hode' }, h('span'), h('span', null, 'Vare'), h('span', null, 'Levert av'), h('span', null, 'Vekt'), h('span', null, 'Kroner')), rows,
@@ -83,8 +83,8 @@ export class Harbor {
     for (const q of H.bonus) { if (!live()) return; rows.append(h('div', { class: 'rad bonus' }, h('span', null, '+'), h('b', null, q.text), h('em', null, (q.kr > 0 ? '+' : '') + num(q.kr)))); rows.scrollTop = rows.scrollHeight; sum += q.kr; tot.textContent = kr(sum); if (!fast) { kick(tot, 'dunk'); sfx('kasse', H.sale.length + 2); } await nap(420); }
     if (!live()) return; combo.classList.add('av'); if (Math.round(sum) !== Math.round(H.total)) countUp(tot, sum, H.total, fast ? 0 : 300, kr);
     const have = H.cashBefore + H.total, ok = have >= H.quota; countUp(this.cash, H.cashBefore, have, fast ? 0 : 500, kr); await nap(800); if (!live()) return;
-    stamp.append(h('b', { class: ok ? 'ok' : 'nei' }, ok ? 'Godkjent' : 'Ikke godkjent')); kick(paper, 'smell'); sfx('stempel'); if (ok) burst(stamp, 34, ['#ffd02e', '#fffdf2', '#5fe0b0', '#e2402a'], 1.3);
-    paper.append(h('p', { class: 'slutt' }, ok ? pick(['Kvoten er betalt. Inkassoen går motvillig hjem.', 'Betalt. Inkassoen virker skuffet.', 'Det holdt. Ingen er mer overrasket enn mottaket.']) : `Mangler ${kr(H.quota - have)}. Inkassoen har allerede satt seg i båten.`));
+    stamp.append(h('b', { class: ok ? 'ok' : 'nei' }, ok ? 'Godkjent' : H.siste ? 'Ikke godkjent' : 'Siste sjanse')); kick(paper, 'smell'); sfx('stempel'); if (ok) burst(stamp, 34, ['#ffd02e', '#fffdf2', '#5fe0b0', '#e2402a'], 1.3);
+    paper.append(h('p', { class: 'slutt' }, ok ? pick(['Kvoten er betalt. Inkassoen går motvillig hjem.', 'Betalt. Inkassoen virker skuffet.', 'Det holdt. Ingen er mer overrasket enn mottaket.']) : H.siste ? `Mangler ${kr(H.quota - have)}. Inkassoen har allerede satt seg i båten.` : `Mangler ${kr(H.quota - have)}. Inkassoen tar kassa, og en mann blir med på neste tur. Ryker det igjen, tar de båten.`));
     await nap(450); if (!live()) return; sfx(ok ? 'fanfare' : 'tap'); this.busy = false; this.skip = null; this.sig = '';
     if (this.live?.g.harbor && this.live.g.harbor.stage === 'salg') this.refresh(this.live.g, this.live.g.harbor, this.live.me);
   }
@@ -99,7 +99,7 @@ export class Harbor {
       })));
   }
   private shop(_g: GameState, H: HarborState) {
-    this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Havnebutikken'), h('p', null, 'Åpent. Ingen retur, ingen garanti, ingen blikkontakt.')),
+    this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Havnebutikken'), h('p', null, _g.gjeld ? 'Du får ikke kreditt. Han i dressen har ringt oss.' : 'Åpent. Ingen retur, ingen garanti, ingen blikkontakt.')),
       h('div', { class: 'hylle' }, H.shop.map((id, i) => { const s = SHOP[id], c = btn('vare', () => { if (this.early) return; sfx('kasse', 5); this.x.cb.cmd({ k: 'buy', id, s: this.stage }); }, h('span', { class: 'bildeplass' }, ic(id)), h('h3', null, s.name), h('p', null, s.text), h('span', { class: 'pris' }, kr(s.price)), h('span', { class: 'rest' }, 'Kjøp')); c.dataset.id = id; c.style.setProperty('--n', String(i)); return c; })));
   }
   private routes(H: HarborState) {

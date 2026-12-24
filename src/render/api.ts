@@ -1,7 +1,8 @@
 // Kontrakt mellom grafikkmodulene og klienten. Endres bare etter avtale (se DESIGN.md).
 import type { Rogue } from '../sim/waves';
 import type * as THREE from 'three';
-import type { BoatSnap, PlayerSnap, Tool } from '../sim/types';
+import type { BoatSnap, LineState, PlayerSnap, Tool } from '../sim/types';
+import type { GutView } from '../sim/sloy';
 import type { BoatKind } from '../sim/boats';
 import type { FishId, HatId, LootId, Mutation, UpgradeId } from '../sim/content';
 import type { Vec3 } from '../sim/math';
@@ -13,6 +14,7 @@ export interface EnvState {
   t: number; sea: number; day: number; storm: number; region: number;
   boat: BoatSnap; boatKind: BoatKind; boatSpeed: number; boatVisible: boolean;
   rogue?: Rogue | null; // brottsjø, se rogueY i sim/waves.ts
+  fog?: number;         // 0..1 tåke langt ute på dypet. 1 = sikt rundt 45 m, kald og grågrønn
 }
 
 /** src/render/environment.ts : export class Environment implements EnvironmentApi */
@@ -44,11 +46,36 @@ export interface PlayerModel {
   update(p: PlayerPose, dt: number, t: number): void; // gange, svømming, slag, ragdoll, stirrende øyne
 }
 export interface DraugModel extends PlayerModel { setReveal(r: number): void }
-export interface FishModel { group: THREE.Group; update(o: { alive: boolean; stun: boolean; carried: boolean; t: number }, dt: number): void }
+/** hits øker for hvert slag (skvis og sprett), flat = fiskepudding, limp 0..1 = henger slapt, ice = ligger på is i kjølehylla. */
+export interface FishModel { group: THREE.Group; update(o: { alive: boolean; stun: boolean; carried: boolean; t: number; hits?: number; flat?: boolean; ice?: boolean; hang?: boolean; gutted?: number /*0..1 sløyd, buken er åpen og tom*/ }, dt: number): void }
+/** Skapninger langt ute, src/render/models/beist.ts. Klienten setter position og rotation.y. -z er forover. */
+export interface BeastModels {
+  /** Blekksprutarm. Origo i vannlinja utenfor ripa, krummer seg mot -z og ned på dekk. rise 0..1 opp av vannet, grip 0..1 klemmer rundt ripa, hits øker ved slag. */
+  makeArm(): { group: THREE.Group; update(o: { rise: number; grip: number; hits: number; t: number; rail?: number }, dt: number): void };
+  /** Falsk havn: en koselig liten kai med lykt og skilt på en stilk. show 0..1 = kjempebreiflabben under kommer opp, jaw 0..1 = gapet. Båten (4 til 9 m) skal få plass i gapet. */
+  makeLure(): { group: THREE.Group; update(o: { show: number; jaw: number; night: number; t: number; hits?: number }, dt: number): void };
+  /** Storhval, ca 22 m. Origo på toppen av ryggen. up 0..1, blow øker for hver blåst. */
+  makeWhale(): { group: THREE.Group; update(o: { up: number; blow: number; t: number }, dt: number): void };
+  /** Sjøorm: hode og bukter som følger en bane. path[0] er hodet, verdenskoordinater med y, ca 14 punkter 1.6 m fra hverandre. group står i origo. */
+  makeSerpent(): { group: THREE.Group; update(o: { path: Vec3[]; angry: number; t: number }, dt: number): void };
+  /** Telefonkiosk på bøye. Origo i vannlinja. ring = den ringer og rister. */
+  makePhone(): { group: THREE.Group; update(o: { ring: boolean; night: number; t: number }, dt: number): void };
+  /** Inkassomannen: dress, slips, badevinger, stresskoffert. Samme kontrakt som PlayerModel uten stang. */
+  makeInkasso(): { group: THREE.Group; update(o: { speed: number; down: number; mode: 'dekk' | 'uti'; grab: boolean; t: number }, dt: number): void };
+}
 export interface HandsModel {   // førstepersons-hender, egen scene
   scene: THREE.Scene; camera: THREE.PerspectiveCamera; rodTip: THREE.Object3D;
   setLook(color: number): void;
-  update(o: { tool: Tool; carry: boolean; swing: number; charge: number; tension: number; reeling: boolean; helm: boolean; boat?: BoatKind; kg?: number; speed: number; night: number; hidden: boolean }, dt: number, t: number): void;
+  update(o: { tool: Tool; carry: boolean; swing: number; charge: number; tension: number; reeling: boolean; helm: boolean; boat?: BoatKind; kg?: number;
+    line?: LineState | null; // hva snøret gjør nå, null = inne
+    reelV?: number;          // sveivefart 0..1, mykt
+    side?: number;           // -1..1 hvor fisken drar i forhold til blikket, + = høyre
+    surge?: number;          // 0..1 hvor hardt den rykker, mykt
+    lift?: number;           // 0..1 fisken løftes over ripa
+    hitN?: number;           // øker når klubba traff noe (rekyl)
+    gut?: GutView | null;    // sløying: fisken ligger på ei fjøl foran deg, se sim/sloy.ts
+    throttle?: number;       // -1..1, gasspådraget når man står ved roret
+    speed: number; night: number; hidden: boolean }, dt: number, t: number): void;
 }
 export interface Models {
   makeBoat(kind: BoatKind): BoatModel;

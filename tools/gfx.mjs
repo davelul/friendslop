@@ -1,6 +1,6 @@
 // Rask visuell kontroll av fisk i hånda, kamp og Draugens grep. node tools/gfx.mjs [url]
-import { chromium } from 'playwright-core';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+import { launch } from './trygg.mjs';
+const b = await launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 400))); p.on('console', (m) => m.type() === 'error' && console.log(m.text()));
 await p.goto((process.argv[2] ?? 'http://127.0.0.1:5180/') + '?test'); await p.waitForFunction(() => window.sh?.stage); await p.getByText('Spill alene').first().evaluate((e) => e.click()); await p.waitForTimeout(600);
 const shot = (n) => p.screenshot({ path: `shots/gfx-${n}.png` });

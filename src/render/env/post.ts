@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fsMat, type FsPass } from './bake';
+import { floatRT, fsMat, type FsPass } from './bake';
 import type { Quality } from '../api';
 
 const DOWN = /* glsl */`
@@ -96,7 +96,7 @@ export class Post {
     const c = CFG[this.q], s = this.r.getDrawingBufferSize(new THREE.Vector2()), W = Math.max(2, Math.round(s.x * c.scale * this.dyn)), H = Math.max(2, Math.round(s.y * c.scale * this.dyn));
     this.disposeRT(); this.sceneH = H;
     // R11G11B10: halv båndbredde av RGBA16F, og mer enn nok for bildet. hoy bruker full presisjon.
-    const small = this.q !== 'hoy'; const hdr: THREE.RenderTargetOptions = small ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType };
+    const can = floatRT(this.r), small = this.q !== 'hoy' && can === 2; const hdr: THREE.RenderTargetOptions = !can ? { type: THREE.UnsignedByteType } : small ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType };
     this.scene = new THREE.WebGLRenderTarget(W, H, { ...hdr, samples: c.msaa, depthBuffer: true, stencilBuffer: false, resolveDepthBuffer: false });
     this.ldr = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false });
     let mw = W, mh = H; for (let i = 0; i < c.mips; i++) { mw = Math.max(2, mw >> 1); mh = Math.max(2, mh >> 1); this.mips.push(new THREE.WebGLRenderTarget(mw, mh, { ...hdr, depthBuffer: false })); if (i < c.mips - 1) this.ups.push(new THREE.WebGLRenderTarget(mw, mh, { ...hdr, depthBuffer: false })); }

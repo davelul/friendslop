@@ -32,7 +32,7 @@ function begin(s: Session) { session?.close(); session = s; lp = s.me >= 0 ? new
 function join(c: string) { const code = cleanCode(c); if (code.length !== 5) { ui.error('Romkoden har fem bokstaver.'); return; } solo = false; go('kobler', `Ror mot ${code} ...`); begin(new JoinSession(code, meta.profile, clientKey(), { ready: () => { lp = new LocalPlayer(session!.me); go('lobby'); }, error: fail })); }
 function leave() { session?.close(); session = null; lp = null; stage.clear(); document.exitPointerLock?.(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); go('meny'); }
 function fail(t: string) { session?.close(); session = null; lp = null; stage.clear(); document.exitPointerLock?.(); mode = 'meny'; ui.error(t); }
-function lock() { audio.unlock(); try { const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* noen nettlesere krever et nytt klikk */ } }
+function lock() { audio.unlock(); if (navigator.webdriver) return; /* automatiske prøver skal aldri ta den ekte musa */ try { const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* noen nettlesere krever et nytt klikk */ } }
 const locked = () => document.pointerLockElement === canvas || test;
 const test = new URLSearchParams(location.search).has('test');
 const running = () => { const p = session?.g?.phase; return p === 'dag' || p === 'kveld' || p === 'natt'; };
@@ -46,7 +46,7 @@ document.addEventListener('contextmenu', (e) => { if (mode === 'spill') e.preven
 document.addEventListener('wheel', (e) => { if (lp && locked() && running()) { const t: Tool[] = ['stang', 'oese', 'klubbe']; lp.tool = t[(t.indexOf(lp.tool) + (e.deltaY > 0 ? 1 : 2)) % 3]!; } }, { passive: true });
 function primary(down: boolean) {
   if (!lp) return; if (!down) { lp.use = false; return; } const me = lastSnap?.pl.find((p) => p.id === lp!.me); if (lastSnap?.dr?.grab && lastSnap.dr.victim === lp.me) { session!.cmd({ k: 'swing' }); return; } if (!me || lp.body.down > 0) return;
-  if (me.carry && me.mode !== 'maake') { flush(); session!.cmd({ k: 'throw' }); return; } if (me.helm) return;
+  if (me.gut) { lp.use = true; return; } if (me.carry && me.mode !== 'maake') { flush(); session!.cmd({ k: 'throw' }); return; } if (me.helm) return;
   if (lp.tool === 'stang' && me.mode === 'dekk') { lp.use = true; return; } flush(); session!.cmd({ k: 'swing' });
 }
 const flush = () => { const p = lp?.packet(1); if (p) session?.input(p); };
@@ -64,9 +64,9 @@ window.addEventListener('beforeunload', (e) => { if (session && !solo && running
 window.addEventListener('resize', () => stage.resize());
 
 function onEvent(e: GameEvent, s: Snapshot) {
-  stage.event(e, s); ui.event(e, lp!.me); audio.event(e, lp!.me, stage.eyeW, lp!.body.yaw + (lp!.body.mode === 'dekk' ? qheading(s.boat.q) : 0));
+  stage.event(e, s, lp!.me); ui.event(e, lp!.me); audio.event(e, lp!.me, stage.eyeW, lp!.body.yaw + (lp!.body.mode === 'dekk' ? qheading(s.boat.q) : 0));
   if (e.k === 'catch' && e.pid === lp!.me && e.fish) { const l = (meta.lexicon[e.fish] ??= { n: 0, maxKg: 0, muts: [] }); l.n++; l.maxKg = Math.max(l.maxKg, e.kg); if (e.mut && !l.muts.includes(e.mut)) l.muts.push(e.mut); saveMeta(meta); }
-  if (e.k === 'hurt' && e.pid === lp!.me) lp!.shake = Math.min(1, lp!.shake + 0.4); if (e.k === 'boom') lp!.shake = 1; if (e.k === 'brott' && e.what === 'treff') lp!.shake = 0.5 + 0.5 * Math.abs(e.side); if (e.k === 'thunder') lp!.shake = Math.max(lp!.shake, 0.25);
+  if (e.k === 'klask' && e.by === lp!.me) lp!.shake = Math.min(0.6, lp!.shake + (e.dead ? 0.35 : 0.22)); if (e.k === 'beist' && ['svelger', 'spytter', 'treff', 'blaast'].includes(e.what)) lp!.shake = 1; if (e.k === 'sloyd' && e.hit === lp!.me) lp!.shake = 0.6; if (e.k === 'hurt' && e.pid === lp!.me) lp!.shake = Math.min(1, lp!.shake + 0.4); if (e.k === 'boom') lp!.shake = 1; if (e.k === 'brott' && e.what === 'treff') lp!.shake = 0.5 + 0.5 * Math.abs(e.side); if (e.k === 'thunder') lp!.shake = Math.max(lp!.shake, 0.25);
 }
 let last = performance.now();
 function loop(now: number) {
@@ -88,6 +88,7 @@ function step(dt: number) {
   lp.ctl.x = str; lp.ctl.z = -fwd; lp.ctl.jump = keys.has('Space'); lp.ctl.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); lp.thr = helm ? Math.max(-1, Math.min(1, fwd)) : 0; lp.rud = helm ? Math.max(-1, Math.min(1, str)) : 0;
   const carry = me?.carry ? s.it.find((i) => i.id === me.carry) : null;
   if (running() && me) {
+    const cut = lp.gut(dt, s, stage.boatV, s.boat.throttle); if (cut === 'glipp') session.cmd({ k: 'gutslip' }); else if (cut === 'ferdig') session.cmd({ k: 'gutdone', q: lp.knife!.v.q, yaw: b.yaw });
     lp.step(dt, s, g, stage.waves, stage.boatV, helm, carry?.kg ?? 0); if (lp.plask) { lp.plask = false; stage.env.splash([b.p[0], stage.water(b.p[0], b.p[2], s), b.p[2]], 1.6); } const p = lp.packet(dt); if (p) session.input(p);
   } else { b.p = me ? [...me.p] : b.p; if (session.orders.length === 0) { const p = lp.packet(dt); if (p) session.input(p); } }
   stage.frame(s, g, lp.me, lp, dt, meta.settings.tilt);
@@ -95,10 +96,12 @@ function step(dt: number) {
   acts = running() ? actions(lp, s, g, stage.look, stage.eyeW, canDock) : []; if (holdE) { holdT -= dt; const a = acts.find((x) => x.key === 'E' && x.hold); if (!a) holdE = false; else if (holdT <= 0) { holdT = 0.14; session.cmd(a.cmd); } }
   const yawW = b.yaw + (b.mode === 'dekk' ? qheading(s.boat.q) : 0), at = stage.eyeW, brg = Math.atan2(-(0 - at[0]), -(0 - at[2])), earU = at[1] < stage.water(at[0], at[2], s) - 0.05;
   let kg = s.hk ?? 0; for (const i of s.it) if (i.frame === 'b') kg += i.kg; for (const p of s.pl) if (p.mode === 'dekk') kg += 70;
-  if (mode === 'spill') ui.hud({ me: lp.me, s, g, pl: { ...(me ?? s.pl[0]!), tool: lp.tool }, line, draug: s.dr, prompt: acts.map((a) => ({ key: a.key, text: a.text })), mission: session.mission, carryText: carryText(carry), carryKr: carry?.value ?? 0, heading: -yawW, wave: waveIn(s, yawW), harborBearing: wrapAngle(yawW - brg), harborDist: Math.hypot(at[0], at[2]), sonar: helm ? g.spots.map((x) => ({ a: wrapAngle(qheading(s.boat.q) - Math.atan2(-(x.p[0] - s.boat.p[0]), -(x.p[2] - s.boat.p[2]))), d: Math.hypot(x.p[0] - s.boat.p[0], x.p[2] - s.boat.p[2]), kind: x.kind })) : null, field: running() && !!g.departed && speed < 3 && b.mode === 'dekk' ? fieldText(g, s) : null, weight: kg, ping: session.ping, canDock, locked: locked() || !running() });
+  if (mode === 'spill') ui.hud({ me: lp.me, s, g, pl: { ...(me ?? s.pl[0]!), tool: lp.tool }, line, draug: s.dr, prompt: acts.map((a) => ({ key: a.key, text: a.text })), mission: session.mission, knife: lp.knife?.v ?? null, turn: turnOf(line, yawW, at), carryText: carryText(carry), carryKr: carry?.value ?? 0, heading: -yawW, wave: waveIn(s, yawW), harborBearing: wrapAngle(yawW - brg), harborDist: Math.hypot(at[0], at[2]), sonar: helm ? g.spots.map((x) => ({ a: wrapAngle(qheading(s.boat.q) - Math.atan2(-(x.p[0] - s.boat.p[0]), -(x.p[2] - s.boat.p[2]))), d: Math.hypot(x.p[0] - s.boat.p[0], x.p[2] - s.boat.p[2]), kind: x.kind })) : null, field: running() && !!g.departed && speed < 3 && b.mode === 'dekk' ? fieldText(g, s) : null, weight: kg, ping: session.ping, canDock, locked: locked() || !running() });
   for (const e of session.events.splice(0)) onEvent(e, s);
   audio.update({ s, g, me: lp.me, ear: at, earYaw: yawW, line, reeling: lp.use, underwater: earU, menu: mode !== 'spill' }, dt);
 }
+/** Hvilken vei man bør legge stanga: mot den veien fisken løper. */
+function turnOf(l: Snapshot['ln'][number] | null, yaw: number, at: number[]) { if (!l || l.s !== 'kamp' || !l.surge || !l.run) return 0; const off = wrapAngle(yaw - Math.atan2(-(l.p[0] - at[0]!), -(l.p[2] - at[2]!))); return off * l.run > 0.32 ? 0 : -l.run; }
 function waveIn(s: Snapshot, yaw: number) { const w = s.rw; if (!w || w.hit) return null; return { a: wrapAngle(yaw - Math.atan2(w.dx, w.dz)), s: (w.dx * s.boat.p[0] + w.dz * s.boat.p[2] - w.d) / 8.5 }; }
 function fieldText(g: { spots: { p: number[]; r: number; rich: number; kind: string }[] }, s: Snapshot) {
   const f = g.spots.find((x) => Math.hypot(x.p[0]! - s.boat.p[0], x.p[2]! - s.boat.p[2]) < x.r + 6); if (!f) return 'Dødt vann. Finn måker';

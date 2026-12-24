@@ -2,15 +2,18 @@ import * as THREE from 'three';
 import type { EnvironmentApi, EnvState, Quality } from './api';
 import { BOATS, halfWidth } from '../sim/boats';
 import { Rng, type Vec3 } from '../sim/math';
-import { ROGUE_L } from '../sim/waves';
-import { bakeTextures, FsPass, type Textures } from './env/bake';
+import { ROGUE_L, swell } from '../sim/waves';
+import { bakeTextures, floatRT, FsPass, type Textures } from './env/bake';
 import { Field } from './env/field';
 import { Islands } from './env/islands';
 import { Ocean } from './env/ocean';
+import { Halo, mistMood } from './env/mist';
 import { Mood } from './env/palette';
 import { Bolts, Particles, Rain } from './env/particles';
 import { Post } from './env/post';
 import { makeSkyUniforms, Sky } from './env/sky';
+import { Spectrum } from './env/spectrum';
+import { Foam, Grab, Heights } from './env/water';
 import { WaveSampler } from './env/wavecpu';
 
 const Q = {
@@ -25,32 +28,36 @@ export class Environment implements EnvironmentApi {
   /** Skrus av når testsiden vil måle uten at oppløsningen endrer seg */
   autoScale = true;
   readonly mood = new Mood(); readonly waves: WaveSampler;
-  private fs = new FsPass(); private tex: Textures; private su = makeSkyUniforms(); private sky: Sky; private ocean: Ocean; private islands: Islands; private field!: Field; private parts!: Particles; private rain!: Rain; private bolts = new Bolts(); readonly post: Post;
+  private fs = new FsPass(); private tex: Textures; private su = makeSkyUniforms(); private sky: Sky; private ocean: Ocean; private islands: Islands; private field!: Field; private parts!: Particles; private rain!: Rain; private bolts = new Bolts(); private halo = new Halo(); private mist = 0; readonly post: Post;
   private sun = new THREE.DirectionalLight(0xffffff, 3); private hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); private fog = new THREE.FogExp2(0xffffff, 0.001); private bg = new THREE.Color(0, 0, 0);
   private rng = new Rng(1234); private region = -1; private env: EnvState | null = null; private az0 = 0; private flash = 0; private flashT = 9; private boltDir = new THREE.Vector3(1, 0, 0); private boltSeed = 1; private boltDist = 600;
   private zaps: Zap[] = Array.from({ length: 6 }, () => ({ from: new THREE.Vector3(), to: Array.from({ length: 12 }, () => new THREE.Vector3()), n: 0, life: 0 }));
-  private under = 0; private wasUnder = false; private wet = 0; private lit = new THREE.Color(); private tmpC = new THREE.Color(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private boatRestX = 0; private boatRestZ = 0; private lastY = 0; private heave = 0; private slow = 0; private avg = 0; private windX = 0; private windZ = 0; private bowT = 0; private uCam = new THREE.Vector3();
+  private under = 0; private wasUnder = false; private wet = 0; private lit = new THREE.Color(); private tmpC = new THREE.Color(); private v = new THREE.Vector3(); private v2 = new THREE.Vector3(); private boatRestX = 0; private boatRestZ = 0; private lastY = 0; private heave = 0; private slow = 0; private avg = 0; private windX = 0; private windZ = 0; private bowT = 0; private uCam = new THREE.Vector3(); private mat4 = new THREE.Matrix4();
+  private flt = 2; private spec!: Spectrum; private foam!: Foam; private heights!: Heights; private grab: Grab; private grabbed: THREE.WebGLRenderTarget | null = null; private fdt = 0; private edge = 0.5; private foamAmt = 1;
   private boatPos = new THREE.Vector3(); private boatQ = new THREE.Quaternion(); private qInv = new THREE.Quaternion(); private cos = 1; private sin = 0; private W = 1; private H = 1;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private seed: number, private quality: Quality) {
     renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = true;
     if (camera.far < 6000) { camera.far = 6000; camera.updateProjectionMatrix(); }
     this.waves = new WaveSampler(seed); this.tex = bakeTextures(renderer, this.fs); this.su.uFoamTex.value = this.tex.foam;
-    this.sky = new Sky(this.su, this.tex); this.ocean = new Ocean(this.su, this.tex); this.ocean.u.uCloudLod = this.sky.cloudLod; this.islands = new Islands(this.su); this.post = new Post(renderer, this.fs, this.tex.foam);
-    scene.add(this.sky.mesh, this.islands.mesh, this.islands.beam, this.ocean.group, this.bolts.mesh, this.sun, this.sun.target, this.hemi); scene.fog = this.fog; scene.background = null;
+    this.sky = new Sky(this.su, this.tex); this.ocean = new Ocean(this.su, this.tex); this.ocean.u.uCloudLod = this.sky.cloudLod; this.islands = new Islands(this.su); this.post = new Post(renderer, this.fs, this.tex.foam); this.grab = new Grab(renderer); this.flt = floatRT(renderer); if (!this.flt) this.sky.probe.texture.type = THREE.UnsignedByteType; this.ocean.before = () => this.grab.take(this.post.scene); this.ocean.u.uProbe!.value = this.sky.probe.texture;
+    scene.add(this.sky.mesh, this.islands.mesh, this.islands.beam, this.ocean.group, this.bolts.mesh, this.halo.mesh, this.sun, this.sun.target, this.hemi); scene.fog = this.fog; scene.background = null;
     this.sun.shadow.camera.near = 1; this.sun.shadow.camera.far = 60; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.025; this.sun.name = 'sol';
     const s = renderer.getSize(new THREE.Vector2()); this.W = s.x; this.H = s.y; this.setSeed(seed); this.setQuality(quality);
   }
 
-  setSeed(seed: number) { this.seed = seed; this.waves.setSeed(seed); this.az0 = Math.atan2(this.waves.mainZ, this.waves.mainX) + new Rng(seed ^ 0x51).range(-0.5, 0.5); if (this.region >= 0) this.dress(); }
+  setSeed(seed: number) { this.seed = seed; this.waves.setSeed(seed); this.az0 = Math.atan2(this.waves.mainZ, this.waves.mainX) + new Rng(seed ^ 0x51).range(-0.5, 0.5); this.spec?.seed(seed, this.waves.mainX, this.waves.mainZ); this.foam?.reset(); if (this.region >= 0) this.dress(); }
   setQuality(q: Quality) {
     this.quality = q; const c = Q[q]; this.post.dyn = 1; this.slow = 0; this.avg = 0;
+    this.spec?.dispose(); this.spec = new Spectrum(this.renderer, q); this.spec.seed(this.seed, this.waves.mainX, this.waves.mainZ); const o = this.ocean.u; o.uFa!.value = this.spec.tex.a; o.uFb!.value = this.spec.tex.b; o.uCas!.value = this.spec.cas; o.uSpecN!.value = this.spec.n; o.uCasV!.value.copy(this.spec.varians); o.uCasK!.value.copy(this.spec.topp);
+    this.heights?.dispose(); this.heights = new Heights(q, o); o.uHm!.value = this.heights.rt.texture; o.uHc!.value = this.heights.center; o.uHs!.value = this.heights.span;
+    this.foam?.dispose(); this.foam = new Foam(q, o, this.tex.wisp); o.uFoC!.value = this.foam.center; o.uFoS!.value = this.foam.span;
     this.field?.dispose(); this.field = new Field(c.field, FIELD_M, this.tex.foam);
     if (this.parts) { this.scene.remove(this.parts.mesh); this.parts.dispose(); } this.parts = new Particles(c.parts); this.scene.add(this.parts.mesh);
     if (this.rain) { this.scene.remove(this.rain.group); this.rain.dispose(); } this.rain = new Rain(c.rain, Math.max(1, c.crown), this.ocean.u); this.rain.group.children[1]!.visible = c.crown > 0; this.scene.add(this.rain.group);
     // Lyset kaster alltid skygge på papiret. Skrus det av, må alle materialer i spillet bygges på nytt (200 ms). På lav tegnes kartet bare aldri.
     const sh = this.sun.shadow, on = c.shadow > 0; this.sun.castShadow = true; sh.autoUpdate = on; sh.needsUpdate = true; sh.intensity = on ? 1 : 0; const size = on ? c.shadow : 16; if (sh.mapSize.x !== size) { sh.mapSize.set(size, size); sh.map?.depthTexture?.dispose(); sh.map?.dispose(); sh.map = null; }
-    this.sky.mat.uniforms.uAurN!.value = q === 'lav' ? 5 : q === 'middels' ? 10 : 18; this.cold = true;
+    this.sky.mat.uniforms.uAurN!.value = q === 'lav' ? 5 : q === 'middels' ? 10 : 18; this.su.uMistN.value = q === 'lav' ? 3 : 5; this.cold = true;
     this.ocean.build(q, this.region === 2); this.post.configure(q, this.W, this.H); if (this.region >= 0) this.dress();
   }
   resize(w: number, h: number) { this.W = Math.max(1, w); this.H = Math.max(1, h); this.camera.aspect = this.W / this.H; this.camera.updateProjectionMatrix(); this.post.configure(this.quality, this.W, this.H); }
@@ -61,7 +68,7 @@ export class Environment implements EnvironmentApi {
   update(env: EnvState, dt: number) {
     dt = Math.min(dt, 0.1); this.env = env; const m = this.mood, w = this.waves, t = env.t, su = this.su, o = this.ocean.u;
     if (env.region !== this.region) { const ice = (env.region === 2) !== (this.region === 2); this.region = env.region; if (ice) this.ocean.build(this.quality, env.region === 2); this.dress(); }
-    m.compute(env.day, env.storm, env.region, this.az0); w.t = t; w.sea = env.sea; w.rogue = env.rogue && env.rogue.h > 0.01 ? env.rogue : null;
+    m.compute(env.day, env.storm, env.region, this.az0); const mk = this.mist = Math.min(1, Math.max(0, env.fog ?? 0)); mistMood(m, mk, su, t, w.mainX, w.mainZ); w.t = t; w.sea = env.sea; w.rogue = env.rogue && env.rogue.h > 0.01 ? env.rogue : null;
 
     // Lyn: to raske blink og en hale
     this.flashT += dt; const ft = this.flashT; this.flash = ft < 1.2 ? Math.max(ft < 0.07 ? 0.8 : 0, ft > 0.13 && ft < 0.19 ? 0.75 : 0, ft > 0.26 ? Math.exp(-(ft - 0.26) * 7) * 0.8 : 0.12) : 0;
@@ -80,14 +87,16 @@ export class Environment implements EnvironmentApi {
     }
     this.sun.position.copy(foc).addScaledVector(m.keyDir, 28); this.sun.target.position.copy(foc);
     this.lit.copy(m.c.hemiS).multiplyScalar(this.hemi.intensity * 0.36).add(this.tmpC.copy(m.c.sun).multiplyScalar(m.sunI * 0.26)); // omgivelser for skum og sprut
-    this.parts.mat.uniforms.uLit!.value.copy(this.lit).multiply(this.tmpC.copy(m.c.foam).lerp(WHITE, 0.4));
+    this.parts.mat.uniforms.uLit!.value.copy(this.lit).multiply(this.tmpC.copy(m.c.foam).lerp(WHITE, 0.4)); if (mk > 0) this.parts.mat.uniforms.uLit!.value.lerp(this.tmpC.copy(su.uMistC.value).multiplyScalar(1.7), 0.85 * mk);
 
     // Hav
     this.ocean.setWaves(w); const amb = o.uAmb!.value as THREE.Color; amb.copy(m.c.hemiS).lerp(m.c.hemiG, 0.12).multiplyScalar(this.hemi.intensity * 0.33);
     o.uDeepC!.value.copy(m.c.deep); o.uWaterC!.value.copy(m.c.water); o.uShalC!.value.copy(m.c.shal); o.uFoamC!.value.copy(m.c.foam); o.uSunI!.value = m.sunI; o.uWarm!.value = m.warm; o.uTime!.value = t % 1000;
-    o.uOff1!.value.set((t * 0.0085) % 1, (-t * 0.041) % 1, (t * 0.017) % 1, (-t * 0.034) % 1); o.uOff2!.value.set((-t * 0.021) % 1, (-t * 0.083) % 1, (-t * 0.013) % 1, (-t * 0.052) % 1);
-    o.uFogD!.value = 0.00062 * m.fog; o.uRip!.value = m.look.rip * (0.72 + 0.5 * Math.min(1.4, env.sea)) * (1 + 0.25 * env.storm); o.uFoamK!.value = m.look.foam * (1 + 0.25 * env.storm); o.uPatch!.value = m.look.patch; o.uIceK!.value = env.region === 2 ? 1 : 0; o.uRain!.value = env.storm;
-    this.fog.color.copy(m.c.hor); this.fog.density = 0.00085 * m.fog;
+    const g = swell(env.sea), rip = m.look.rip * (1 + 0.2 * env.storm), cas = this.spec.cas; cas[0]!.w = rip * g; cas[1]!.w = rip * (0.42 + 0.58 * g); cas[2]!.w = rip * (0.55 + 0.45 * g);
+    // Bølgene bryter der flata er uvanlig sammenpresset til denne sjøen å være
+    const vr = this.spec.varians, sig = Math.sqrt((o.uVarL!.value as number) + vr.x * cas[0]!.w ** 2 + vr.y * cas[1]!.w ** 2); this.edge = 1 - (1.27 + 0.10 * Math.max(0, 0.8 - env.sea) - 0.10 * env.storm) * sig; this.foamAmt = m.look.foam; o.uEdge!.value = this.edge; o.uFoamK!.value = 1; o.uExt!.value.set(1.5, 0.44, 0.41);
+    o.uFogD!.value = 0.00062 * m.fog; o.uIceK!.value = env.region === 2 ? 1 : 0; o.uRain!.value = env.storm; o.uNear!.value.set(env.boat.p[0], env.boat.p[2], 11, 32); this.fdt = Math.min(0.12, this.fdt + dt);
+    this.parts.mat.uniforms.uFogK!.value = 0.042 * mk ** 0.85;
     this.islands.mat.uniforms.uAmb!.value.copy(amb); this.islands.mat.uniforms.uSunI!.value = m.sunI; this.islands.mat.uniforms.uHaze!.value = 0.00052 * m.fog;
 
     // Båten: skum, kjølvann, skygge og lanterne
@@ -96,10 +105,11 @@ export class Environment implements EnvironmentApi {
     const rel = env.boat.p[1] - by; if (dt > 0) this.heave += ((rel - this.lastY) / dt - this.heave) * Math.min(1, dt * 10); this.lastY = rel;
     this.field.mat.uniforms.uHull!.value.set(def.length / 2, def.beam / 2);
     const afloat = env.boatVisible && rel > -1.2 && rel < 1.6;
-    this.field.step(this.renderer, this.fs, dt, this.boatRestX, this.boatRestZ, this.cos, this.sin, afloat, env.boatSpeed, env.boat.engine ? env.boat.throttle : 0, this.heave);
+    if (this.flt) this.field.step(this.renderer, this.fs, dt, this.boatRestX, this.boatRestZ, this.cos, this.sin, afloat, env.boatSpeed, env.boat.engine ? env.boat.throttle : 0, this.heave);
     o.uField!.value = this.field.texture; o.uFieldC!.value.copy(this.field.center); o.uFieldS!.value = FIELD_M; o.uFieldT!.value = 1 / this.field.n;
-    o.uBoat!.value.set(env.boat.p[0], env.boat.p[2], this.cos, this.sin); o.uHull!.value.set(def.length / 2, def.beam / 2, afloat && !env.boat.capsized ? 1 : 0);
-    const lp = def.lights[0]!; this.v.set(lp[0], lp[1], lp[2]).applyQuaternion(this.boatQ).add(this.boatPos); o.uLampP!.value.copy(this.v); o.uLampI!.value = env.boatVisible && !env.boat.capsized ? Math.max(m.night, 0.5 * env.storm) * (0.92 + 0.08 * Math.sin(t * 9)) : 0;
+    o.uBoat!.value.set(env.boat.p[0], env.boat.p[2], this.cos, this.sin); o.uHull!.value.set(def.length / 2, def.beam / 2, def.gunwaleY, afloat && !env.boat.capsized ? 1 : 0); this.mat4.compose(this.boatPos, this.boatQ, ONE); o.uHullM!.value.copy(this.mat4).invert(); o.uBoatS!.value.set(this.boatPos.x, this.boatPos.y + 0.8, this.boatPos.z, env.boatVisible ? def.length / 2 + 0.7 : 0);
+    const lp = def.lights[0]!; this.v.set(lp[0], lp[1], lp[2]).applyQuaternion(this.boatQ).add(this.boatPos); o.uLampP!.value.copy(this.v); o.uLampI!.value = env.boatVisible && !env.boat.capsized ? Math.max(m.night, 0.5 * env.storm, 0.6 * mk) * (0.92 + 0.08 * Math.sin(t * 9)) : 0;
+    this.halo.begin(mk); if (mk > 0) for (const l of def.lights) this.halo.add(this.v.set(l[0], l[1], l[2]).applyQuaternion(this.boatQ).add(this.boatPos), o.uLampI!.value); this.halo.end();
 
     // Vind og partikler
     const wind = 2.5 + env.sea * 3 + env.storm * 7; this.windX = w.mainX * wind; this.windZ = w.mainZ * wind; this.parts.wx = this.windX; this.parts.wz = this.windZ;
@@ -116,14 +126,14 @@ export class Environment implements EnvironmentApi {
     const w = this.waves, r = this.rng, p = this.parts, cam = this.camera.position, sea = env.sea, wl = Math.hypot(this.windX, this.windZ) || 1, ux = this.windX / wl, uz = this.windZ / wl;
     // Sprut som rives av kammene nær kameraet
     if (sea > 0.25 && this.under < 0.5) {
-      const n = Q[this.quality].probes, th = (0.24 - 0.05 * Math.min(1, env.storm)) * sea * (sea < 0.6 ? 1.2 : 1), room = p.max * 0.72;
+      const n = Q[this.quality].probes, th = 0.40 - 0.08 * Math.min(1, env.storm), room = p.max * 0.72;
       for (let i = 0; i < n && p.count < room; i++) {
         const a = r.range(0, 6.283), d = 5 + Math.pow(r.next(), 1.25) * 85, x = cam.x + Math.cos(a) * d, z = cam.z + Math.sin(a) * d, f = this.crestAt(x, z); if (f < th) continue;
         const wx = x + w.dx, wy = w.dy, wz = z + w.dz; if (Math.hypot(wx - this.boatPos.x, wz - this.boatPos.z) < hl + 1.5) continue;
-        const k = Math.min(1.7, (f - th) / (0.09 * sea) + 0.35) * Math.min(1.35, 0.45 + sea); if (r.next() > 0.35 + k) continue;
+        const k = Math.min(1.7, (f - th) / 0.12 + 0.3) * Math.min(1.35, 0.45 + sea); if (r.next() > 0.35 + k) continue;
         // En revne av sprut langs kammen, kastet frem og opp av vinden
-        const px = -uz, pz = ux, m = 3 + Math.floor(4 * k), big = 1 + smoothD(d) * 0.9;
-        for (let j = 0; j < m; j++) { const s = r.range(-1.8, 1.8) * (0.8 + k), v = r.range(1.5, 4.5) * (0.6 + k * 0.5), h = r.next(); p.spawn(r.chance(0.86) ? 1 : 6, wx + px * s, wy + r.range(-0.1, 0.2), wz + pz * s, ux * v + r.range(-0.5, 0.5), (0.8 + h * 2.7) * (0.55 + k * 0.5), uz * v + r.range(-0.5, 0.5), r.range(0.25, 0.65) * (0.7 + k * 0.45) * big, r.range(0.75, 1.45), 1, 1, 1, r.range(0.6, 1), 0.85, 0.9, 5.2, 0.1 + 0.14 * env.storm, 0, r.range(0, 6.3)); }
+        const px = -uz, pz = ux, m = 4 + Math.floor((6 - 3 * env.storm) * k), big = 1 + smoothD(d) * 0.9;
+        for (let j = 0; j < m; j++) { const s = r.range(-1.8, 1.8) * (0.8 + k), v = r.range(1.5, 4.5) * (0.6 + k * 0.5), h = r.next(); const q = wx + px * s, y2 = wz + pz * s; this.crestAt(q - w.dx, y2 - w.dz); p.spawn(r.chance(0.6) ? 1 : 6, q, w.dy + r.range(-0.08, 0.12), y2, ux * v * 1.3 + r.range(-0.4, 0.4), (0.3 + h * h * 2.6) * (0.55 + k * 0.5), uz * v * 1.3 + r.range(-0.4, 0.4), r.range(0.12, 0.42) * (0.7 + k * 0.45) * big, r.range(0.6, 1.25), 1, 1, 1, r.range(0.35, 0.7) * (1 - 0.3 * env.storm), 0.8, 0.8, 4.6, 0.18 + 0.06 * env.storm, 0, r.range(0, 6.3)); }
         if (sea > 0.45) p.spawn(7, wx, wy + 0.2, wz, ux * 4.5, 0.7, uz * 4.5, (0.9 + k) * big, r.range(0.9, 1.7), 1, 1, 1, 0.4, 1.5, 0.4, 0.4, 0, 0, r.range(0, 6.3));
       }
     }
@@ -190,7 +200,7 @@ export class Environment implements EnvironmentApi {
   private electric(dt: number) {
     const b = this.bolts, r = this.boltRng; b.begin();
     if (this.flashT < 0.62) { // samme form hele blinket, men den slukner nedenfra
-      const c = this.camera.position, d = this.boltDist, x = c.x + this.boltDir.x * d, z = c.z + this.boltDir.z * d, k = d / 600, I = Math.min(1.4, this.flash * 1.5 + 0.05); this.reseed(r, this.boltSeed); let px = x + r.range(-90, 90) * k, py = 380 * k, pz = z + r.range(-90, 90) * k; const N = 26, ex = x, ez = z;
+      const c = this.camera.position, d = this.boltDist, x = c.x + this.boltDir.x * d, z = c.z + this.boltDir.z * d, k = d / 600, I = Math.min(1.4, this.flash * 1.5 + 0.05) * (1 - 0.9 * this.mist); this.reseed(r, this.boltSeed); let px = x + r.range(-90, 90) * k, py = 380 * k, pz = z + r.range(-90, 90) * k; const N = 26, ex = x, ez = z;
       for (let i = 1; i <= N; i++) { const u = i / N, q = 1 - u, nx = px + (ex - px) / (N - i + 1) + r.range(-15, 15) * k, nz = pz + (ez - pz) / (N - i + 1) + r.range(-15, 15) * k, ny = 380 * k * q - 4 * u; b.seg(px, py, pz, nx, ny, nz, 5.2 * k * (0.55 + q * 0.6), I, 0);
         if (r.next() < 0.36 && i > 3 && i < N - 3) { let bx = nx, by = ny, bz = nz; const dx = r.range(-1, 1), dz = r.range(-1, 1), L = r.int(4, 9); for (let j = 0; j < L; j++) { const cx = bx + (dx * 15 + r.range(-9, 9)) * k, cy = by - r.range(6, 16) * k, cz = bz + (dz * 15 + r.range(-9, 9)) * k; b.seg(bx, by, bz, cx, cy, cz, 2.6 * k * (1 - j / L), I * 0.6, 0); bx = cx; by = cy; bz = cz; } }
         px = nx; py = ny; pz = nz; }
@@ -210,12 +220,17 @@ export class Environment implements EnvironmentApi {
     return true;
   }
 
-  private cold = true; private idle = 0; private wait: [Quality, boolean, boolean][] = [];
+  /** Tåka på vanlige materialer: samme farge og tetthet som havet og himmelen har der man ser. */
+  private murk() {
+    const m = this.mood, k = this.mist, s = this.su; this.fog.color.copy(m.c.hor); this.fog.density = Math.hypot(0.00085 * m.fog, 0.042 * k ** 0.85); if (k <= 0) return;
+    this.camera.getWorldDirection(this.v); const g = Math.max(0, this.v.dot(s.uGlowDir.value)) ** 3 * 0.12; this.tmpC.copy(s.uMistC.value).multiplyScalar(0.92); this.tmpC.r += s.uMistG.value.r * g + this.flash * 0.27; this.tmpC.g += s.uMistG.value.g * g + this.flash * 0.36; this.tmpC.b += s.uMistG.value.b * g + this.flash * 0.55; this.fog.color.lerp(this.tmpC, Math.min(1, k * 4));
+  }
+  private cold = true; private idle = 0; private wait: [Quality, boolean][] = [];
   /** Tegner alle effektene én gang uten at de synes, så første lyn, sprut og regn ikke hakker. */
   private warm(cam: THREE.PerspectiveCamera) {
-    this.cold = false; // først brottsjøen for det vi ser nå, så resten
-    if (!this.wait.length) for (const q of [this.quality, 'middels', 'hoy', 'lav'] as Quality[]) for (const ice of [this.region === 2, this.region !== 2]) this.wait.push([q, ice, true], [q, ice, false]);
-    const all = [this.parts.mesh, this.bolts.mesh, this.rain.group, this.islands.beam], was = all.map((o) => o.visible), gs = [this.parts.mesh, this.bolts.mesh, ...(this.rain.group.children as THREE.Mesh[])].map((m) => m.geometry as THREE.InstancedBufferGeometry), n = gs.map((g) => g.instanceCount);
+    this.cold = false;
+    if (!this.wait.length) for (const q of [this.quality, 'middels', 'hoy', 'lav'] as Quality[]) for (const ice of [this.region === 2, this.region !== 2]) this.wait.push([q, ice]);
+    const all = [this.parts.mesh, this.bolts.mesh, this.halo.mesh, this.rain.group, this.islands.beam], was = all.map((o) => o.visible), gs = [this.parts.mesh, this.bolts.mesh, ...(this.rain.group.children as THREE.Mesh[])].map((m) => m.geometry as THREE.InstancedBufferGeometry), n = gs.map((g) => g.instanceCount);
     for (const o of all) o.visible = true; for (const g of gs) g.instanceCount = Math.max(1, g.instanceCount); this.renderer.setScissorTest(false); this.renderer.render(this.scene, cam); this.renderer.clear(true, true, false); this.post.warm();
     all.forEach((o, i) => (o.visible = was[i]!)); gs.forEach((g, i) => (g.instanceCount = n[i]!)); this.renderer.setRenderTarget(this.post.scene);
   }
@@ -225,6 +240,14 @@ export class Environment implements EnvironmentApi {
   }
   private probe = new THREE.BufferGeometry();
 
+  /** Alt havet trenger før det tegnes: bølgespekteret, høydekartet, skummet og speilhimmelen. */
+  private water(c: THREE.Vector3, env: EnvState) {
+    const r = this.renderer, fs = this.fs, o = this.ocean.u, w = this.waves, cam = this.camera; if (this.flt) { this.spec.update(r, fs, env.t); this.heights.update(r, fs, c.x, c.z); }
+    w.height(c.x, c.z); if (this.flt) this.foam.update(r, fs, this.fdt, c.x - w.dx, c.z - w.dz, this.edge, this.foamAmt, 0.5 + 0.5 * env.sea + env.storm); this.fdt = 0; o.uFoA!.value = this.foam.near; o.uFoB!.value = this.foam.far; this.sky.mirror(r, fs);
+    if (this.grabbed !== this.post.scene) { this.grabbed = this.post.scene; this.grab.size(this.post.scene, this.quality !== 'lav'); const g = this.grab.rt; o.uGrab!.value = g?.texture ?? null; o.uGrabZ!.value = g?.depthTexture ?? null; if (g) o.uRes!.value.set(1 / g.width, 1 / g.height); }
+    o.uGrabOn!.value = this.grab.ok && !this.under ? 1 : 0; o.uZr!.value.set(cam.near, cam.far); o.uPV!.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  }
+
   render(overlay?: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }) {
     const r = this.renderer, cam = this.camera, m = this.mood, o = this.ocean.u, env = this.env; if (!env) return;
     cam.updateMatrixWorld(); const cp = this.v2.setFromMatrixPosition(cam.matrixWorld);
@@ -233,14 +256,15 @@ export class Environment implements EnvironmentApi {
     const u = this.submerged(); if (u !== this.wasUnder) { if (!u) this.wet = 1; else this.wet = 0; this.wasUnder = u; } this.under = u ? 1 : 0;
     // Under vann: grønn tåke som blir mørkere nedover
     const depth = u ? Math.max(0, this.waves.dy - cp.y) : 0, uc = this.tmpC.copy(m.c.shal).lerp(m.c.water, 0.55).multiplyScalar((0.34 + 0.12 * m.sunI) * Math.exp(-depth * 0.09)); o.uUnderCol!.value.copy(uc); this.sky.mat.uniforms.uUnderCol!.value.copy(uc); this.sky.mat.uniforms.uUnder!.value = this.under; this.islands.mat.uniforms.uUnder!.value = this.under; this.islands.mat.uniforms.uUnderCol!.value.copy(uc);
-    this.islands.mesh.visible = !u; if (u) { this.islands.beam.visible = false; this.fog.color.copy(uc).multiplyScalar(0.42); this.fog.density = 0.06; } else { this.fog.color.copy(m.c.hor); this.fog.density = 0.00085 * m.fog; }
-    const pu = this.post.comp.uniforms; pu.uUnder!.value = this.under; pu.uUCol!.value.copy(uc); pu.uTime!.value = env.t % 1000; pu.uWet!.value = this.wet; pu.uExpo!.value = m.expo * (1 + this.flash * 0.12); pu.uBloomK!.value = 0.17 + 0.09 * m.night + 0.05 * env.storm;
+    this.islands.mesh.visible = !u; if (u) { this.islands.beam.visible = false; this.fog.color.copy(uc).multiplyScalar(0.42); this.fog.density = 0.06; } else this.murk();
+    this.water(cp, env); o.uUnder!.value = this.under;
+    const pu = this.post.comp.uniforms; pu.uUnder!.value = this.under; pu.uUCol!.value.copy(uc); pu.uTime!.value = env.t % 1000; pu.uWet!.value = this.wet; pu.uExpo!.value = m.expo * (1 + this.flash * 0.12); pu.uBloomK!.value = 0.17 + 0.09 * m.night + 0.05 * env.storm + 0.10 * this.mist; pu.uVig!.value = 0.32 * (1 + 0.6 * this.mist);
     pu.uRayC!.value.copy(m.c.sun); pu.uSat!.value = 1.1 - 0.06 * env.storm; pu.uCon!.value = 0.2 + 0.06 * m.night; pu.uLift!.value.setRGB(0.002, 0.005 + 0.004 * m.night, 0.009 + 0.012 * m.night);
     const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(this.post.scene); r.setClearColor(this.bg, 1); r.clear(true, true, false);
     if (this.cold) this.warm(cam); else this.ahead(cam); r.render(this.scene, cam);
     if (overlay) { r.clearDepth(); const sm = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(overlay.scene, overlay.camera); r.shadowMap.autoUpdate = sm; }
-    r.autoClear = ac; this.post.finish(cam, u ? m.keyDir : m.night > 0.55 ? m.moonDir : m.sunDir, (u ? 0.6 : m.night > 0.55 ? 0.22 : 0.5) * (1 - 0.7 * env.storm));
+    r.autoClear = ac; this.post.finish(cam, u ? m.keyDir : m.night > 0.55 ? m.moonDir : m.sunDir, (u ? 0.6 : m.night > 0.55 ? 0.22 : 0.5) * (1 - 0.7 * env.storm) * (1 - 0.6 * this.mist));
   }
 }
-const WHITE = new THREE.Color(1, 1, 1);
+const WHITE = new THREE.Color(1, 1, 1), ONE = new THREE.Vector3(1, 1, 1);
 const smoothD = (d: number) => Math.min(1, Math.max(0, (d - 12) / 50));

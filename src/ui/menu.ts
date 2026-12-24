@@ -30,7 +30,7 @@ export function settingsPanel(x: Ctx): HTMLElement {
     return h('label', { class: 'spak' }, h('span', { class: 'dymo' }, label), i, out, note && h('small', null, note));
   };
   const seg = h('div', { class: 'velger', role: 'radiogroup', 'aria-label': 'Grafikk' });
-  const segs = (['lav', 'middels', 'hoy'] as const).map((q) => btn('', () => { x.set.quality = q; mark(); push(); }, { lav: 'Lav', middels: 'Middels', hoy: 'Høy' }[q]));
+  const segs = (['lav', 'middels', 'hoy'] as const).map((q) => btn('', () => { x.set.quality = q; x.set.valgt = true; mark(); push(); }, { lav: 'Lav', middels: 'Middels', hoy: 'Høy' }[q]));
   const mark = () => segs.forEach((s, i) => { const on = x.set.quality === (['lav', 'middels', 'hoy'] as const)[i]; s.classList.toggle('på', on); s.setAttribute('role', 'radio'); s.setAttribute('aria-checked', String(on)); });
   mark(); seg.append(...segs);
   const inv = btn('vippe', () => { x.set.invertY = !x.set.invertY; im(); push(); }, h('i'), h('b'));
@@ -48,7 +48,7 @@ export function settingsPanel(x: Ctx): HTMLElement {
 const KEYS: [string, string][] = [
   ['W A S D', 'gå'], ['Mus', 'se deg om'], ['Mellomrom', 'hopp'], ['Shift', 'løp'],
   ['Venstre museknapp', 'bruk det du holder: kast, sveiv, øs, slå'], ['E', 'gjør ting: motor, plukk opp, klatre'], ['R', 'legg til kai'],
-  ['F', 'ta eller slipp roret'], ['Q', 'slipp det du bærer'], ['1 2 3', 'stang, øsekar, klubbe'], ['G', 'tut'], ['Esc', 'pause'],
+  ['F', 'ta eller slipp roret, sløy fisk'], ['W S', 'gir når du står ved roret'], ['Q', 'slipp det du bærer'], ['1 2 3', 'stang, øsekar, klubbe'], ['G', 'tut'], ['Esc', 'pause'],
 ];
 export const keyTable = () => h('dl', { class: 'taster' }, KEYS.map(([k, t]) => h('div', null, h('dt', null, (k.length > 9 ? [k] : k.split(' ')).map((q) => h('kbd', null, q))), h('dd', null, t))));
 
@@ -57,11 +57,14 @@ function howTo() {
   return h('div', { class: 'ark instruks' },
     h('header', null, h('span', { class: 'varsel' }, '!'), h('div', null, h('h2', null, 'Instruks om bord'), h('p', null, 'Skal leses før avgang. Ingen har gjort det til nå.'))),
     h('ol', null,
-      step('stang', 'Fisk', 'Hold inne for å lade, slipp for å kaste. Klikk når det står NAPP. Hold inne for å sveive, slipp når den samler krefter og rykker. Ellers ryker snøret.'),
-      step('klubbe', 'Klepp', 'Svær fisk må kleppes. La en venn slå den med klubba, eller hold E selv.'),
+      step('stang', 'Fisk', 'Hold inne for å lade, slipp for å kaste. Klikk når det står NAPP. Hold inne for å sveive, slipp når den rykker, eller legg stanga mot pila så den slites ut.'),
+      step('klubbe', 'Klubb', 'Fisken lever når den kommer om bord. Slå til den sover. Treff i lufta gir mer. For mange slag gir fiskepudding. Storfisk klubbes over ripa, eller hold E.'),
+      step('dypfryser', 'Sløy og kjøl', 'Fisk på dekk blir gammel. Siste slag mot kjølehylla går i mål. Trykk F for å sløye: pent kutt gir nesten dobbel pris. Kjør rolig så lenge.'),
+      step('naboensmotor', 'Sett gir', 'W og S ved roret. Giret står når du går fra det. Det gjør kursen ikke.'),
       step('oese', 'Øs', 'Vann hører hjemme utenfor båten. Fisk er tungt. Tung båt tar inn vann. Kommer det en brottsjø, møt den med baugen.'),
       step('vrak', 'Se etter flagget', 'Kasser med utstyr driver forbi. Kjør bort og trykk E. Tyvmåker jages med G.'),
-      step('havn', 'Kom hjem', 'Selg fangsten før natta er over og betal kvoten med R ved kaia. Ellers tar inkassoen båten.'),
+      step('havn', 'Kom hjem', 'Selg fangsten før natta er over og betal kvoten med R ved kaia. Ryker den, får dere en mann på slep. Ryker den igjen, tar de båten.'),
+      step('mysterium', 'Langt ute', 'Forbi tåka er fisken større og bedre betalt. Det er en grunn til at ingen andre er der.'),
       step('mane', 'Tell dere', 'Natta gir dobbel pris og mer utover natta. Er dere én for mange om bord, klubb den som ikke hilser.')),
     keyTable());
 }

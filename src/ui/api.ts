@@ -1,9 +1,10 @@
 // Kontrakt mellom UI/lyd og klienten.
 import type { Cmd, DraugSnap, GameEvent, GameState, LineSnap, MissionView, Pid, PlayerSnap, Profile, Snapshot } from '../sim/types';
+import type { GutView } from '../sim/sloy';
 import type { Quality } from '../render/api';
 import type { Vec3 } from '../sim/math';
 
-export interface Settings { sens: number; volume: number; quality: Quality; tilt: number /*0..1 hvor mye kamera vipper med båten*/; invertY: boolean }
+export interface Settings { sens: number; volume: number; quality: Quality; valgt?: boolean /*spilleren har selv valgt grafikk*/; tilt: number /*0..1 hvor mye kamera vipper med båten*/; invertY: boolean }
 export interface MetaSave { profile: Profile; settings: Settings; earned: number; runs: number; wins: number; bestKr: number; lexicon: Record<string, { n: number; maxKg: number; muts: string[] }> }
 
 export interface UiCallbacks {
@@ -19,6 +20,8 @@ export interface HudData {
   wave?: { a: number; s: number } | null;          // brottsjø: hvor den kommer fra, og sekunder til den treffer
   harborBearing: number; harborDist: number;      // relativt til blikkretning
   sonar: { a: number; d: number; kind: 'fisk' | 'vrak' }[] | null; // bare rormannen får ekkolodd
+  knife?: GutView | null;                         // sløying pågår
+  turn?: number;                                  // -1 legg stanga mot venstre, +1 mot høyre, 0 ingenting
   field?: string | null;                          // om det er fisk her båten ligger
   weight: number; ping: number; canDock: boolean; locked: boolean; // locked: pekerlås aktiv
 }

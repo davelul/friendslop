@@ -1,7 +1,7 @@
 // Ekte spilltest i Chrome. Bruk: node tools/play.mjs <url> solo|coop [antall]
-import { chromium } from 'playwright-core';
+import { launch } from './trygg.mjs';
 const [, , base = 'http://127.0.0.1:5180/', what = 'solo', nArg = '2'] = process.argv;
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
+const b = await launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 const errs = new Set(); const T0 = Date.now(), log = (...a) => console.log(((Date.now() - T0) / 1000).toFixed(1), ...a);
 async function page(name, hash = '') { const c = await b.newContext({ viewport: { width: 1280, height: 720 } }), p = await c.newPage(); p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) { const k = name + ' ' + m.text().slice(0, 300); if (!errs.has(k)) { errs.add(k); log('!', k); } } }); p.on('pageerror', (e) => log('PAGEERROR', name, e.stack?.slice(0, 500))); await p.goto(base + '?test' + hash); await p.waitForFunction(() => window.sh?.stage, null, { timeout: 30000 }); return p; }
 const shot = (p, n) => p.screenshot({ path: `shots/play-${n}.png` });

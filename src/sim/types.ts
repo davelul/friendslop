@@ -15,13 +15,14 @@ export interface PlayerSnap {
   tool: Tool;
   carry: number;      // item-id eller 0
   helm: boolean;
+  gut?: number;       // fisken man sløyer
   swing: number;      // teller som øker ved hvert slag (animasjon)
   down: number;       // >0: slått i bakken / ragdoll, sekunder igjen
   hp: number;         // 0..100
   air: number;        // 0..1 i vannet
   speed: number;
 }
-export type LineState = 'lader' | 'flyr' | 'venter' | 'napp' | 'kamp';
+export type LineState = 'lader' | 'flyr' | 'venter' | 'napp' | 'kamp' | 'inn' /*løftes over ripa*/ | 'hjem' /*tomt snøre sveives inn*/;
 export interface LineSnap {
   pid: Pid; s: LineState; p: Vec3; // dupp/fisk i verden
   tension: number; // 0..1+, ryker ved 1
@@ -29,6 +30,9 @@ export interface LineSnap {
   dist: number; big: boolean; surge: boolean; // surge: fisken rykker, slipp opp!
   warn?: boolean; // den samler krefter, rykket kommer straks
   fish?: FishId; mut?: Mutation | null; kg?: number; loot?: LootId; // det som henger på, fra kampen starter
+  reelV?: number;  // sveivefart 0..1
+  run?: number;    // -1..1 hvilken vei fisken løper sett fra stanga, + = høyre
+  lift?: number;   // 0..1 på vei over ripa
   land: number;    // 0..1 klepp-framdrift for storfisk
 }
 export interface ItemSnap {
@@ -36,7 +40,17 @@ export interface ItemSnap {
   kg: number; value: number;
   frame: 'b' | 'w'; p: Vec3; yaw: number; roll: number;
   alive: boolean; stun: boolean; by: Pid | -1; fuse?: number; // mine: sekunder igjen
+  hits?: number; left?: number; // slag fått, og slag igjen til den er død
+  flat?: boolean;  // fiskepudding
+  sl?: number;     // sløyd, kvalitet 0..1
+  gut?: Pid;       // ligger på fjøla hos denne
+  fresh?: number;  // 1 fersk .. 0.4 gammel, bare på dekk
 }
+/** Fisk i kjølehylla. slot er plassen på isen. */
+export interface CoolSnap { id: number; slot: number; kind: 'fisk' | LootId; fish?: FishId; mut?: Mutation | null; kg: number; value: number; alive: boolean; flat?: boolean; sl?: number }
+/** Det som bor langt ute. Tallene a og b betyr noe ulikt for hver, se sim/dypet.ts. */
+export interface BeastSnap { id: number; k: 'arm' | 'lokk' | 'hval' | 'orm' | 'tlf'; frame: 'b' | 'w'; p: Vec3; yaw: number; a: number; b: number; n: number }
+export interface InkassoSnap { p: Vec3; frame: 'b' | 'w'; yaw: number; speed: number; down: number; grab: boolean }
 export interface BoatSnap {
   p: Vec3; q: Quat; water: number; /*0..1 full*/ hull: number; /*0..1*/
   engine: boolean; throttle: number; rudder: number; capsized: boolean; right: number; /*0..1 på vei opp igjen*/
@@ -52,6 +66,9 @@ export interface Snapshot {
   boat: BoatSnap; pl: PlayerSnap[]; ln: LineSnap[]; it: ItemSnap[]; dr: DraugSnap | null;
   rw?: Rogue | null;  // brottsjø på vei
   tv?: { p: Vec3; yaw: number; st: 'kommer' | 'sitter' | 'flyr'; fish?: FishId } | null; // tyvmåke etter fisken på dekk
+  be?: BeastSnap[]; ik?: InkassoSnap | null;
+  dyp?: number;       // 0 kysten .. 1 utafor kartet. Styrer tåke, lyd og uhygge
+  slukt?: number;     // 0..1 inne i gapet
   ka?: Vec3 | null;   // flytende kasse med utstyr
 }
 
@@ -65,11 +82,15 @@ export interface HarborState {
   stage: HarborStage; sale: SaleLine[]; taxed?: number; bonus: { text: string; kr: number }[]; total: number; cashBefore: number; quota: number;
   offers: UpgradeId[]; routes: RouteId[]; shop: ShopId[]; bought: ShopId[];
   votes: Record<number, number>; // pid -> valgt indeks i offers/routes, eller -1 = klar i salg/butikk
+  gjeld?: number; siste?: boolean; // siste: ryker kvoten nå, er det over
   reason: 'kai' | 'slept' | 'sank' | 'dode';
 }
 export interface GameState {
   crew?: number; // hvor mange kvoten og stampen er regnet for
   taxed?: number; // det inkassoen legger på fordi de har sett kassa
+  kjol?: CoolSnap[]; // det som ligger på is
+  kmax?: number;     // plasser i hylla
+  gjeld?: number;    // strøk kvoten sist, inkassomannen er med
   nattpris?: number; // hva fisken ganges med akkurat nå
   departed?: boolean; // har vært ute av havna denne turen
   v: number; phase: Phase; phaseEnd: number; // vertens tid
@@ -85,8 +106,14 @@ export type GameEvent =
   | { k: 'bite' | 'hooked' | 'snap' | 'escaped'; pid: Pid }
   | { k: 'catch'; pid: Pid; item: number; title: string; kg: number; kr: number; rarity: number; fish?: FishId; mut?: Mutation | null; p: Vec3 }
   | { k: 'hit'; p: Vec3; by: Pid; what: 'spiller' | 'fisk' | 'draug' | 'luft' }
+  | { k: 'klask'; p: Vec3; by: Pid; kg: number; left: number; air: boolean /*truffet i lufta*/; dead: boolean; flat: boolean; combo: number }
+  | { k: 'sloyd'; pid: Pid; p: Vec3; name: string; mul: number; kr: number; guts: Vec3 /*hvor innvollene fløy*/; hit: Pid | -1 }
   | { k: 'hurt'; pid: Pid; n: number }
+  | { k: 'beist'; id: 'arm' | 'lokk' | 'hval' | 'orm' | 'tlf'; what: string; p: Vec3 }
+  | { k: 'inkasso'; what: 'kommer' | 'tar' | 'plask' | 'klatrer' | 'gaar' | 'slag'; text: string }
+  | { k: 'is'; p: Vec3; what: 'inn' | 'ut' | 'rømning' }
   | { k: 'overboard' | 'climb' | 'death' | 'revive' | 'honk' | 'squawk' | 'bail'; pid: Pid; p: Vec3 }
+  | { k: 'gir'; n: number /*-1 bakk, 0 fri, 1..3*/; p: Vec3 }
   | { k: 'engine'; ok: boolean; p: Vec3 }
   | { k: 'stall' | 'capsize' | 'righted' | 'sink' | 'leak' | 'thunder' }
   | { k: 'boom'; p: Vec3 }
@@ -108,7 +135,8 @@ export type Cmd =
   | { k: 'ready'; v: boolean } | { k: 'start' }
   | { k: 'swing' } | { k: 'honk' } | { k: 'drop' } | { k: 'throw' }
   | { k: 'pick'; item: number } | { k: 'motor' } | { k: 'helm'; on: boolean }
-  | { k: 'store' } | { k: 'winch' } | { k: 'kasse' } | { k: 'climb' } | { k: 'pull'; pid: Pid } | { k: 'right' } | { k: 'klepp' }
+  | { k: 'store' } | { k: 'winch' } | { k: 'kasse' } | { k: 'take' } | { k: 'svar' }
+  | { k: 'gut'; item: number } | { k: 'gutslip' } | { k: 'gutstop' } | { k: 'gutdone'; q: number; yaw: number } | { k: 'climb' } | { k: 'pull'; pid: Pid } | { k: 'right' } | { k: 'klepp' }
   | { k: 'dock' } | { k: 'vote'; i: number; s?: string /*steget stemmen gjelder*/ } | { k: 'buy'; id: ShopId; s?: string } | { k: 'again' };
 /** Fra vert til én spiller: tvungen flytting eller dytt. */
 export interface Order { warp: number; mode?: PMode; p?: Vec3; yaw?: number; push?: Vec3; down?: number }
@@ -120,4 +148,4 @@ export type HostMsg =
   | { m: 's'; s: Snapshot } | { m: 'g'; g: GameState } | { m: 'e'; e: GameEvent[] }
   | { m: 'o'; o: Order } | { m: 'oppdrag'; o: MissionView | null };
 export type ClientMsg = { m: 'hei'; profile: Profile; ver: number; key: string } | { m: 'i'; i: PlayerInput } | { m: 'c'; c: Cmd } | { m: 'ping' };
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;

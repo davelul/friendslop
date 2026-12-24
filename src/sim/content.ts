@@ -44,7 +44,8 @@ export const fishTitle = (f: FishId, m?: Mutation | null) => {
 };
 
 export type LootId = 'vrakgods' | 'mine';
-export type UpgradeId = 'magnetkrok' | 'energidrikk' | 'blyhyre' | 'torskboks' | 'fagforening' | 'kjedelyn' | 'dobbelkrok' | 'flaks' | 'staltrad' | 'turbosveiv' | 'flytekork' | 'naboensmotor' | 'lensepumpe' | 'gullagn' | 'maneskinn';
+export type UpgradeId = 'magnetkrok' | 'energidrikk' | 'blyhyre' | 'torskboks' | 'fagforening' | 'kjedelyn' | 'dobbelkrok' | 'flaks' | 'staltrad' | 'turbosveiv' | 'flytekork' | 'naboensmotor' | 'lensepumpe' | 'gullagn' | 'maneskinn'
+  | 'gummiklubbe' | 'gullklubbe' | 'dypfryser' | 'autopilot' | 'fiskehvisker' | 'livline' | 'megafon' | 'forsikring' | 'tran';
 export interface UpgradeDef { id: UpgradeId; name: string; good: string; bad: string; rarity: Rarity; icon: string; max: number }
 export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   magnetkrok: { id: 'magnetkrok', name: 'Magnetkrok', good: 'Kroken drar opp vrakgods', bad: '… og sjøminer', rarity: 1, icon: '🧲', max: 3 },
@@ -62,6 +63,15 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   lensepumpe: { id: 'lensepumpe', name: 'Lensepumpe', good: 'Pumper ut vann av seg selv', bad: 'Suger av og til med seg en sild', rarity: 0, icon: '🚿', max: 2 },
   gullagn: { id: 'gullagn', name: 'Radioaktivt agn', good: 'Tre ganger så mange mutasjoner', bad: 'Også de eksplosive', rarity: 2, icon: '☢️', max: 3 },
   maneskinn: { id: 'maneskinn', name: 'Måneskinnsavtale', good: 'Nattfisk selges for enda mer', bad: 'Draugen kommer tidligere', rarity: 2, icon: '🌙', max: 2 },
+  gummiklubbe: { id: 'gummiklubbe', name: 'Gummiklubbe', good: 'Hvert slag teller dobbelt', bad: 'Fisken spretter som en ball', rarity: 0, icon: '🏏', max: 2 },
+  gullklubbe: { id: 'gullklubbe', name: 'Klubbe av gull', good: 'Treff i lufta gir dobbelt så mye ekstra verdi', bad: 'Bommer du, går du rundt', rarity: 1, icon: '🏆', max: 2 },
+  dypfryser: { id: 'dypfryser', name: 'Dypfryser', good: '5 flere plasser i kjølehylla. Fisk på dekk holder seg lenger', bad: 'Den veier 45 kg', rarity: 0, icon: '🧊', max: 3 },
+  autopilot: { id: 'autopilot', name: 'Autopilot fra Temu', good: 'Holder kursen når ingen står ved roret', bad: 'Får egne ideer av og til', rarity: 1, icon: '🧭', max: 1 },
+  fiskehvisker: { id: 'fiskehvisker', name: 'Fiskehvisker', good: 'Levende fisk hopper mot hylla, og blir liggende', bad: 'Du hører hva de sier om deg', rarity: 2, icon: '🤫', max: 1 },
+  livline: { id: 'livline', name: 'Livline', good: 'Du blir dratt om bord igjen etter fire sekunder', bad: 'Fisken biter på deg også', rarity: 1, icon: '🪢', max: 1 },
+  megafon: { id: 'megafon', name: 'Megafon', good: 'Tuting skremmer alt som ikke er på mannskapslista', bad: 'Venner i nærheten går i dekk', rarity: 1, icon: '📣', max: 2 },
+  forsikring: { id: 'forsikring', name: 'Forsikring', good: 'Fisk som går tapt, erstattes med halv verdi', bad: 'Selskapet tar 8 % av alt salg', rarity: 1, icon: '📄', max: 1 },
+  tran: { id: 'tran', name: 'Et glass tran', good: 'Du blir frisk tre ganger så fort', bad: 'Alt du holder i, er glatt', rarity: 0, icon: '🥄', max: 1 },
 };
 export const UPGRADE_IDS = Object.keys(UPGRADES) as UpgradeId[];
 

@@ -34,7 +34,7 @@ class Beds {
 
 export class GameAudio implements AudioApi {
   private s: Synth | null = null; private beds!: Beds; private music!: Music; private vol = .7; private hidden = false; private acc = 1; private clockV: number | null = null;
-  private voices: number[] = []; private lastAt = new Map<string, number>(); private lines = new Map<Pid, LineState>(); private prevHeel = 0; private heelV = 0; private creakT = 2; private flopT = 1; private heartT = 0; private whisperT = 2; private nightT = 6; private gullT = 8; private clickT = 0; private reelT = 0; private windT = 0; private bubT = 0; private near = 0; private boatAt: Vec3 = [0, 0, 0];
+  private voices: number[] = []; private lastAt = new Map<string, number>(); private lines = new Map<Pid, LineState>(); private prevHeel = 0; private heelV = 0; private creakT = 2; private flopT = 1; private ringT = 0; private heartT = 0; private whisperT = 2; private nightT = 6; private gullT = 8; private clickT = 0; private reelT = 0; private windT = 0; private bubT = 0; private near = 0; private boatAt: Vec3 = [0, 0, 0];
 
   /** ctx gis bare av lydtesten. I spillet lages den ved første klikk. */
   constructor(ctx?: Ctx) {
@@ -80,6 +80,19 @@ export class GameAudio implements AudioApi {
       case 'escaped': if (e.pid === me && this.ok('esc', .8)) s.escaped(s.ui, t); break;
       case 'catch': if (this.ok('catch', 1, 2)) s.catch(e.pid === me ? s.ui : at(e.p, .5), t, cl(e.rarity, 0, 3), !!e.mut); break;
       case 'hit': if (this.ok('hit' + e.what, .3, e.what === 'luft' ? 0 : 2, .04)) s.hit(at(e.p, e.by === me ? 1 : .85), t, e.what); break;
+      case 'klask': if (this.ok('klask', .35, 2, .04)) { const o = at(e.p, e.by === me ? 1.1 : .85); s.hit(o, t, 'fisk'); s.flop(o, t + .03, cl(e.kg / 6, .5, 6)); const m = 1 / Math.cbrt(Math.max(.4, e.kg / 4)); // fisken har en mening om dette
+        if (e.dead && !e.flat && e.combo) { s.voice(o, t + .06, 420 * m, 120 * m, .5, .5, ['ø', 'u']); s.tone(o, t + .5, { type: 'triangle', f: 160, f2: 60, d: .25, g: .3 }); } else if (e.flat) { s.noise(o, t, { f: 500, f2: 120, q: 1, a: .002, d: .4, g: .9 }); s.voice(o, t + .1, 160, 90, .7, .3, ['u', 'ø']); } else if (e.combo) s.voice(o, t + .03, (e.air ? 820 : 560) * m, 700 * m, .16, .5, ['æ', 'i']);
+        if (e.air) s.bell(s.gain(.35, s.ui), t, 1245); if (e.combo > 1) s.tone(s.ui, t + .04, { type: 'triangle', f: 330 * 1.122 ** Math.min(12, e.combo), d: .12, g: .14 }); } break;
+      case 'sloyd': if (this.ok('sloyd', .6, 2)) { const o = at(e.p, 1); s.noise(o, t, { f: 900, f2: 200, q: 1.2, a: .01, d: .3, g: .7 }); s.flop(o, t + .1, .8); s.bubble(o, t + .15, 240, .3); if (e.mul >= 1.3) s.bell(s.gain(.4, s.ui), t + .15, 1047); if (e.hit >= 0) s.voice(o, t + .3, 320, 210, .45, .5, ['æ', 'ø']); } break;
+      case 'is': if (this.ok('is', .4)) { const o = at(e.p, 1); for (let i = 0; i < 4; i++) s.tone(o, t + i * .035, { type: 'triangle', f: rnd(1400, 2600), d: .05, g: .16 }); s.flop(o, t, 1); if (e.what === 'rømning') s.voice(o, t + .1, 500, 900, .4, .5, ['i', 'æ']); } break;
+      case 'gir': if (this.ok('gir', .15, 1)) { const o = at(e.p, .8); s.tone(o, t, { type: 'square', f: 150 + e.n * 30, f2: 90, d: .05, g: .35, lp: 1400 }); s.noise(o, t, { f: 2200, a: .001, d: .03, g: .4 }); } break;
+      case 'inkasso': if (!this.ok('ink' + e.what, .7, 2, .3)) break; if (e.what === 'slag') s.voice(boat(.8), t, 190, 130, .35, .6, ['ø', 'u']); else if (e.what === 'plask') s.voice(boat(.9), t, 300, 120, .7, .6, ['æ', 'o']); else if (e.what === 'tar') { s.kasse(boat(.7), t, 0); s.voice(boat(.6), t + .3, 130, 110, .4, .4, ['a', 'o']); } else s.bell(boat(.6), t, 440); break;
+      case 'beist': {
+        if (!this.ok('b' + e.id + e.what, .8, 2, .25)) break; const o = at(e.p, 1, 40), D = s.gain(.9, s.world);
+        if (e.what === 'kommer') { if (e.id === 'hval') s.hval(D, t); else if (e.id === 'lokk') { s.bell(at(e.p, .8, 60), t, 660); s.bell(at(e.p, .8, 60), t + .5, 550); } else if (e.id !== 'tlf') { s.fog(D, t); s.growl(D, t + .8); } }
+        else if (e.what === 'avslort' || e.what === 'angrep') { s.shriek(D, t); s.growl(D, t + .2); } else if (e.what === 'synger' || e.what === 'oppe') s.hval(D, t); else if (e.what === 'svelger') { s.growl(D, t); s.splash(D, t + .2, 6); s.voice(D, t + .9, 90, 40, .8, .8, ['ø', 'u']); } else if (e.what === 'kile') s.voice(D, t, rnd(120, 190), 230, .3, .7, ['i', 'æ']); else if (e.what === 'spytter' || e.what === 'blaast') { s.noise(D, t, { f: 300, f2: 2600, q: .7, a: .15, d: .9, g: .9 }); s.voice(D, t, 80, 220, .6, .8, ['æ', 'ø']); s.splash(D, t + .2, 7); }
+        else if (e.what === 'au' || e.what === 'slipper') s.voice(o, t, 260, 130, .4, .7, ['ø', 'æ']); else if (e.what === 'mett') { s.voice(o, t, 70, 45, .5, .9, ['ø', 'o']); s.bubble(o, t + .4, 120, .5); } else if (e.what === 'treff') s.thunder(D, t); else if (e.what === 'svar') { s.hit(o, t, 'luft'); s.voice(o, t + .2, 210, 190, .8, .4, ['a', 'i']); } else s.hit(o, t, 'draug'); break;
+      }
       case 'hurt': if (this.ok('hurt' + e.pid, .3, 1, .18)) s.hurt(e.pid === me ? s.ui : boat(.6), t, e.pid); break;
       case 'overboard': if (this.ok('over', .7, 2)) s.overboard(at(e.p, .9, 14), t, e.pid); break;
       case 'climb': if (this.ok('climb', .4)) s.climb(at(e.p), t); break;
@@ -120,8 +133,10 @@ export class GameAudio implements AudioApi {
     set(B.slosh.gain, calm ? 0 : cl(b.water * 1.6) * (.07 + .17 * cl(this.heelV)) * on, .2); set(B.sloshF.frequency, 300 + 260 * cl(this.heelV) + 160 * b.water, .2);
     const ten = !calm && line?.s === 'kamp' ? cl(line.tension) : 0, q = cl((ten - .3) / .7); set(B.line.gain, q ** 1.4 * .42, .05); set(B.lineO.frequency, 34 + q * 95 + Math.random() * 9, .04); set(B.lineF.frequency, 620 + q * 1750, .05); set(B.whine.gain, cl((ten - .66) / .34) ** 1.5 * .075, .04); set(B.whineO.frequency, 520 + q * q * 1100, .05);
     let near = 0; const dr = o.s.dr; if (dr && !calm) { const r = dr.frame === 'b' ? qrot(b.q, dr.p) : null, w: Vec3 = r ? [r[0] + b.p[0], r[1] + b.p[1], r[2] + b.p[2]] : dr.p; near = cl(1 - (Math.hypot(w[0] - o.ear[0], w[2] - o.ear[2]) - 1) / 15); if ((this.whisperT -= step * (.4 + near)) < 0) { this.whisperT = rnd(2.2, 5); if (near > .1 && this.ok('whisper', 1.2, 1, 1)) s.whisper(this.at(w, o.ear, o.earYaw, .4 + near * .5, 7), t); } } this.near = near;
-    set(B.drone.gain, near * near * .3, .5); set(B.night.gain, natt ? .16 : 0, 2.5);
+    set(B.night.gain, natt ? .16 : 0, 2.5);
     const me = o.s.pl.find((p) => p.id === o.me), bad = me && !calm && me.mode !== 'maake' ? Math.max(cl((38 - me.hp) / 38), me.mode === 'uti' ? cl((.45 - me.air) / .45) : 0) : 0; if (bad > 0 && t > this.heartT) { this.heartT = t + 1.05 - bad * .55; if (this.ok('heart', .3, 2)) s.heart(s.ui, t, .3 + bad * .4); }
+    for (const x of o.s.be ?? []) if (x.k === 'tlf' && x.b > 0 && !calm && t > this.ringT) { this.ringT = t + 3; const r = this.at(x.p, o.ear, o.earYaw, .8, 26); for (const q of [0, .5]) for (let i = 0; i < 9; i++) s.tone(r, t + q + i * .04, { type: 'triangle', f: i % 2 ? 1180 : 1390, d: .05, g: .3 }); }
+    set(B.drone.gain, Math.max(near * near * .3, calm ? 0 : (o.s.dyp ?? 0) * .12, calm ? 0 : (o.s.slukt ?? 0) * .4), .5);
     if (natt && (this.nightT -= step) < 0) { this.nightT = rnd(9, 17); const k = Math.random(), f = [146.8, 155.6, 110, 116.5][Math.floor(k * 4)]!; if (k < .3) s.fog(s.gain(.3, s.music), t); else for (const m of [1, 1.0595 * (k > .6 ? 1 : 1.122)]) for (const det of [-6, 7]) s.tone(s.music, t, { type: s.reedWave, f: f * m, a: 1.6, hold: 1, d: 2.6, g: .055, det, lp: 700 }); }
   }
 
@@ -130,13 +145,13 @@ export class GameAudio implements AudioApi {
     const s = this.s!, seen = new Set<Pid>();
     for (const l of o.s.ln) { seen.add(l.pid); const was = this.lines.get(l.pid); if (l.s === 'flyr' && was !== 'flyr' && this.ok('cast' + l.pid, .5)) s.whoosh(l.pid === o.me ? s.ui : this.at(o.s.boat.p, o.ear, o.earYaw, .5), t, .4, true); this.lines.set(l.pid, l.s); }
     for (const k of this.lines.keys()) if (!seen.has(k)) this.lines.delete(k);
-    const l = o.line; if (!l) { this.reelT = 0; return; } const pull = o.reeling && (l.s === 'kamp' || l.s === 'venter'); this.reelT = pull ? Math.min(2.5, this.reelT + dt) : 0;
+    const l = o.line; if (!l) { this.reelT = 0; return; } const pull = l.s === 'hjem' || (o.reeling && (l.s === 'kamp' || l.s === 'venter')); this.reelT = pull ? Math.min(2.5, this.reelT + dt) : 0;
     const rate = l.s === 'flyr' ? 34 : l.s === 'kamp' && l.surge && !pull ? 42 : pull ? 9 + this.reelT * 6 - cl(l.tension) * 4 : 0; if (!rate) { this.clickT = 0; return; }
     if (this.clickT < t) this.clickT = t + .005; while (this.clickT < t + .06) { const n = s.c.createBufferSource(); n.buffer = s.click; n.playbackRate.value = rnd(.92, 1.08) * (l.s === 'flyr' ? 1.3 : l.surge ? .8 : 1 + this.reelT * .12); n.connect(s.gain(l.s === 'flyr' ? .07 : pull ? .24 : .15, s.ui)); n.start(this.clickT); this.clickT += 1 / rate; }
   }
   /** Knirk, sprell, bobler og måker rundt båten. */
   private around(o: Upd, t: number, dt: number) {
-    const s = this.s!, b = o.s.boat; if ((this.creakT -= dt * (.15 + this.heelV * .7 + Math.abs(b.heel) * 1.3)) < 0) { this.creakT = rnd(.6, 1.6); if (this.ok('creak', .6, 0, .3)) s.creak(this.at(b.p, o.ear, o.earYaw, 1, 8), t, .16 + .4 * cl(Math.abs(b.heel) * 1.4 + this.heelV * .3)); }
+    const s = this.s!, b = o.s.boat; if (Math.abs(b.heel) > .4 && !b.capsized && this.ok('vipp', .75)) { const w = this.at(b.p, o.ear, o.earYaw, .8); s.voice(w, t, 260 + Math.abs(b.heel) * 380, 330 + Math.abs(b.heel) * 520, .5, .55, ['o', 'ø']); s.creak(w, t + .1, 1); } if ((this.creakT -= dt * (.15 + this.heelV * .7 + Math.abs(b.heel) * 1.3)) < 0) { this.creakT = rnd(.6, 1.6); if (this.ok('creak', .6, 0, .3)) s.creak(this.at(b.p, o.ear, o.earYaw, 1, 8), t, .16 + .4 * cl(Math.abs(b.heel) * 1.4 + this.heelV * .3)); }
     if ((this.bubT -= dt * b.water) < 0) { this.bubT = rnd(.08, .4); if (b.water > .12 && this.ok('bub', .1, 0, .05)) s.bubble(this.at(b.p, o.ear, o.earYaw, .7, 5), t, rnd(180, 520), .1); }
     let live = 0; for (const i of o.s.it) if (i.kind === 'fisk' && i.alive && !i.stun && i.frame === 'b') live++; if (live && (this.flopT -= dt * Math.min(3, live)) < 0) { this.flopT = rnd(.5, 1.5); let k = Math.floor(Math.random() * live); const f = o.s.it.find((i) => i.kind === 'fisk' && i.alive && !i.stun && i.frame === 'b' && k-- === 0); if (f && this.ok('flop', .3, 0, .1)) { const r = qrot(b.q, f.p); s.flop(this.at([r[0] + b.p[0], r[1] + b.p[1], r[2] + b.p[2]], o.ear, o.earYaw, .55, 5), t, cl(f.kg / 8, .5, 6)); } }
     if (o.g.phase !== 'natt' && o.s.storm < .5 && (this.gullT -= dt) < 0) { this.gullT = rnd(9, 26); if (this.ok('gull', .8, 0)) s.squawk(this.at([o.ear[0] + rnd(-30, 30), o.ear[1] + 14, o.ear[2] + rnd(-30, 30)], o.ear, o.earYaw, .5, 18), t, rnd(.9, 1.2)); }

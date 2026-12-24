@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../../sim/math';
 import { rawMat } from './bake';
-import { WAVE_COUNT } from '../../sim/waves';
-import { ROGUE_GLSL } from './wavecpu';
+import { ROGUE_GLSL, WAVE_GLSL } from './wavecpu';
 
 /** Tegner et lite ark med malte former: 0 skumdott, 1 dråpesky, 2 dråpe, 3 røyk/ild, 4 ring, 5 gnist, 6 skumfille, 7 dis */
 function atlas() {
@@ -16,7 +15,8 @@ function atlas() {
   cell(3, () => { for (let i = 0; i < 46; i++) { const a = r.range(0, 6.3), d = Math.sqrt(r.next()) * 62; blob(Math.cos(a) * d, Math.sin(a) * d, r.range(26, 54), 0.42, 0.55); } });
   cell(4, () => { for (let i = 0; i < 260; i++) { const a = r.range(0, 6.3), d = 98 + gauss() * 13; blob(Math.cos(a) * d, Math.sin(a) * d, r.range(3, 13), 0.5, 0.3); } });
   cell(5, () => { blob(0, 0, 60, 1, 0.1); g.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 4); const l = i & 1 ? 120 : 62; g.beginPath(); g.moveTo(-l, 0); g.lineTo(0, 4); g.lineTo(l, 0); g.lineTo(0, -4); g.fill(); } });
-  cell(6, () => { for (let i = 0; i < 20; i++) blob(gauss() * 54, gauss() * 44, r.range(18, 40), 0.09); g.strokeStyle = '#fff'; g.lineCap = 'round'; for (let i = 0; i < 90; i++) { const q = r.range(0, 6.3), d = r.range(6, 74); let x = Math.cos(q) * d, y = Math.sin(q) * d, a = q + r.range(-0.7, 0.7); const w = r.range(0.7, 3.4); for (let k = 0; k < 5; k++) { g.globalAlpha = 0.95 - k * 0.17; g.lineWidth = w * (1 - k * 0.17); g.beginPath(); g.moveTo(x, y); a += r.range(-0.35, 0.35); x += Math.cos(a) * 7; y += Math.sin(a) * 7; g.lineTo(x, y); g.stroke(); } } g.globalAlpha = 1; for (let i = 0; i < 420; i++) { const q = r.range(0, 6.3), d = 118 * Math.sqrt(r.next()); blob(Math.cos(q) * d, Math.sin(q) * d, Math.pow(r.next(), 5) * 4 + 1, 0.95, 0.5); } });
+  // Revet flak: tråder og dråper på langs av farten (x), tettest bak
+  cell(6, () => { for (let i = 0; i < 22; i++) blob(gauss() * 70 - 14, gauss() * 34, r.range(14, 34), 0.10); g.strokeStyle = '#fff'; g.lineCap = 'round'; for (let i = 0; i < 110; i++) { let x = gauss() * 84 - 26, y = gauss() * 46, a = y * 0.006 + r.range(-0.35, 0.35); const w = r.range(0.6, 2.6); for (let k = 0; k < 6; k++) { g.globalAlpha = 0.85 - k * 0.13; g.lineWidth = w * (1 - k * 0.13); g.beginPath(); g.moveTo(x, y); a += r.range(-0.3, 0.3); x += Math.cos(a) * 8; y += Math.sin(a) * 8; g.lineTo(x, y); g.stroke(); } } g.globalAlpha = 1; for (let i = 0; i < 620; i++) blob(gauss() * 116, gauss() * 72, Math.pow(r.next(), 6) * 3.6 + 0.8, 0.95, 0.5); });
   cell(7, () => { for (let i = 0; i < 40; i++) { blob(gauss() * 70, gauss() * 46, r.range(30, 58), 0.085); } });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
 }
@@ -25,13 +25,13 @@ let sheet: THREE.Texture | null = null; // deles av alle, tegnes én gang
 
 const PV = /* glsl */`
 attribute vec4 aPos,aVel,aCol,aMis; varying vec2 vT; varying vec4 vC; varying float vK; varying vec2 vQ;
-uniform vec3 uLit;
+uniform vec3 uLit; uniform float uFogK;
 void main(){
   vec4 v=viewMatrix*vec4(aPos.xyz,1.); vec2 q=position.xy; vec2 ax=vec2(1.,0.); float st=aMis.y;
   if(st>0.){ vec3 vv=mat3(viewMatrix)*aVel.xyz; float L=length(vv.xy); ax=L>1e-3?vv.xy/L:ax; q.x*=1.+min(L*st,7.); } else { float c=cos(aMis.x),s=sin(aMis.x); ax=vec2(c,s); }
   v.xy+=(ax*q.x+vec2(-ax.y,ax.x)*q.y)*aPos.w; v.z+=min(aPos.w*.4,.6);
   gl_Position=projectionMatrix*v; float k=aVel.w; vec2 cell=vec2(mod(k,4.),1.-floor(k/4.)); vT=(cell+position.xy*.496+.5)*vec2(.25,.5); vQ=position.xy; vK=k;
-  float soft=(k==1.||k>5.5)?aPos.w:0.; float near=smoothstep(.15+soft*.7,.9+soft*6.5,-v.z); vC=vec4(mix(uLit,vec3(1.),aMis.w)*aCol.rgb,aCol.a*near); vC.a*=1.; vK=aMis.z;
+  float soft=(k==1.||k>5.5)?aPos.w:0.; float near=smoothstep(.15+soft*.7,.9+soft*6.5,-v.z); vC=vec4(mix(uLit,vec3(1.),aMis.w)*aCol.rgb,aCol.a*near); vC.a*=exp(-pow(v.z*uFogK,2.)); vK=aMis.z;
 }`;
 const PF = /* glsl */`uniform sampler2D uT; varying vec2 vT; varying vec4 vC; varying float vK; varying vec2 vQ;
 void main(){ float a=texture2D(uT,vT).a*vC.a; if(a<.004) discard; vec3 c=vC.rgb*mix(1.,.78+.3*vQ.y,1.-vK); gl_FragColor=vec4(c*a,a*(1.-vK)); }`;
@@ -46,7 +46,7 @@ export class Particles {
     const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.attrs = [this.px, this.vel, this.col, this.mis].map((a) => { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); return b; });
     ['aPos', 'aVel', 'aCol', 'aMis'].forEach((k, i) => g.setAttribute(k, this.attrs[i]!)); g.instanceCount = 0;
-    this.mat = rawMat({ vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: (sheet ??= atlas()) }, uLit: { value: new THREE.Color(1, 1, 1) } } });
+    this.mat = rawMat({ vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: (sheet ??= atlas()) }, uLit: { value: new THREE.Color(1, 1, 1) }, uFogK: { value: 0 } } });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.name = 'partikler';
   }
   /** kind: rute i arket. grow: størrelse/s. drag 1/s. grav m/s². stretch: strekk med farten. add 0..1 */
@@ -89,8 +89,8 @@ export class Rain {
     });
     const sm = rawMat({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */`attribute vec4 h; uniform vec4 uW[${WAVE_COUNT}]; uniform vec2 uWp[${WAVE_COUNT}]; uniform float uT; varying vec2 vP; varying float vL,vA; ${ROGUE_GLSL} void main(){ float ph=uT*2.6+h.w*7.; float cyc=floor(ph); vL=fract(ph); vec2 q=fract(h.xy+vec2(cyc*.618,cyc*.383)+h.zw*.37); 
-        vec2 r=(q-.5)*24.; r+=cameraPosition.xz; vec3 p=vec3(r.x,0.,r.y); for(int i=0;i<${WAVE_COUNT};i++){ vec4 w=uW[i]; float f=w.z*dot(w.xy,r)+uWp[i].x,s=sin(f)*uWp[i].y*w.w; p.x-=w.x*s; p.z-=w.y*s; p.y+=w.w*cos(f); } if(uRh>0.) p.y+=rogueH(rogueS(r,0.));
+      vertexShader: /* glsl */`attribute vec4 h; uniform float uT; varying vec2 vP; varying float vL,vA; ${WAVE_GLSL}${ROGUE_GLSL} void main(){ float ph=uT*2.6+h.w*7.; float cyc=floor(ph); vL=fract(ph); vec2 q=fract(h.xy+vec2(cyc*.618,cyc*.383)+h.zw*.37); 
+        vec2 r=(q-.5)*24.; r+=cameraPosition.xz; vec3 p=vec3(r.x,0.,r.y)+waveD(r); if(uRh>0.) p.y+=rogueH(rogueS(r,0.));
         vec3 s=normalize(cross(vec3(0.,1.,0.),cameraPosition-p)); float d=distance(p,cameraPosition); float sz=(.022+.028*h.z); p+=s*position.x*sz*(.6+vL)+vec3(0.,1.,0.)*(position.y*.5+.42)*sz*1.7*sin(vL*2.6+.3); vP=position.xy; vA=smoothstep(12.,6.,d)*smoothstep(.7,1.6,d); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
       fragmentShader: /* glsl */`uniform vec3 uC; uniform float uA; varying vec2 vP; varying float vL,vA; void main(){ float y=vP.y*.5+.5; float crown=smoothstep(.22,.0,abs(abs(vP.x)-(.28+y*.6)))*smoothstep(1.,.5,y); float drop=smoothstep(.17,.05,length(vec2(vP.x,(vP.y-.45)*.8))); gl_FragColor=vec4(uC*uA*vA*(crown*.28+drop)*(1.-vL)*1.5,1.); }`,
     });

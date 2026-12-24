@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Rng } from '../../sim/math';
 import { fsMat, rawMat, type FsPass, type Textures } from './bake';
+import { makeMistUniforms, MIST_GLSL } from './mist';
 import type { Mood } from './palette';
 
 /** Uniforms som himmel, hav og øyer deler, så speilbildet alltid stemmer med himmelen. */
@@ -10,7 +11,7 @@ export const makeSkyUniforms = () => ({
   uSunDir: { value: new THREE.Vector3() }, uKeyDir: { value: new THREE.Vector3() }, uGlowDir: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() },
   uCloudTex: { value: null as THREE.Texture | null }, uCloudRot: { value: 0 }, uFoamTex: { value: null as THREE.Texture | null },
   uStorm: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(1, 0, 0) }, uCeil: { value: new THREE.Vector2() },
-  uKeyI: { value: 1 },
+  uKeyI: { value: 1 }, ...makeMistUniforms(),
 });
 export type SkyUniforms = ReturnType<typeof makeSkyUniforms>;
 
@@ -41,7 +42,7 @@ vec3 cloudShade(vec4 t, vec3 d, vec3 base){
   vec3 c=mix(uCloudS,uCloudL*1.18,lit); c+=uGlow*back*thin*.42*(1.-uNight*.6);
   c+=vec3(.6,.72,1.)*uFlash*(.35+t.r*.8)*(.2+1.6*pow(max(dot(d,uFlashDir)*.5+.5,0.),5.));
   return mix(base,c,smoothstep(.0,.2,d.y)*.35+.62);
-}`;
+}` + MIST_GLSL;
 
 const CLOUD_BAKE = /* glsl */`
 uniform highp sampler3D uN; uniform vec4 uSeed; uniform float uCover,uScale;
@@ -78,16 +79,23 @@ void main(){
 
 const DOME_VERT = /* glsl */`varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=vec4(p.xy,p.w*.9999995,p.w); }`;
 const DOME_FRAG = SKY_GLSL + /* glsl */`
+#ifndef PROBE
 varying vec3 vD;
+#endif
 uniform vec3 uMoonDir,uDeep,uUnderCol; uniform int uAurN; uniform float uCloudLod,uLod,uSunVis,uMoonVis,uStars,uAurora,uTime,uUnder,uDisk; uniform vec2 uAur;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 void main(){
+  #ifdef PROBE
+  float pv=vUv.y*vUv.y, pa=(vUv.x-.5)*6.2831853, pc=sqrt(max(1.-pv*pv,0.)); vec3 d=vec3(cos(pa)*pc,max(pv,.004),sin(pa)*pc);
+  #else
   vec3 d=normalize(vD);
+  #endif
   if(uUnder>.5){ float u=d.y*.5+.5; vec3 c=uUnderCol*mix(.12,1.7,u*u*u); c+=uUnderCol*pow(max(dot(d,uKeyDir),0.),5.)*1.1; gl_FragColor=vec4(c,1.); return; }
-  float y=d.y, sunD=0.; if(y<-.03){ gl_FragColor=vec4(uDeep,1.); return; } // skjules av havet uansett
+  float y=d.y, sunD=0.; vec3 orb=vec3(0.); if(y<-.03){ gl_FragColor=vec4(uDeep,1.); return; } // skjules av havet uansett
   vec3 c=skyBase(d);
   if(y>0.){
     // Stjerner i to størrelser
+    #ifndef PROBE
     if(uStars>.01){
       vec3 a=abs(d); vec2 q=a.x>a.y&&a.x>a.z?d.yz/a.x:(a.y>a.z?d.xz/a.y:d.xy/a.z); q=q*46.+a.zx*3.;
       vec2 id=floor(q), f=fract(q)-.5; float r=h21(id); vec2 o=(vec2(h21(id+3.1),h21(id+7.7))-.5)*.7; float L=length(f-o);
@@ -95,10 +103,15 @@ void main(){
       c+=mix(vec3(.75,.85,1.),vec3(1.,.85,.7),h21(id+1.7))*smoothstep(.07+.05*big,.0,L)*step(.72,r)*(.5+2.6*big)*tw*uStars*smoothstep(.02,.25,y);
       float mw=textureLod(uFoamTex,vec2(atan(d.z,d.x)*.5,y*.9),1.).b; float bd=dot(d,normalize(vec3(.55,.45,-.7))), band=exp(-bd*bd*14.); c+=vec3(.09,.12,.2)*band*smoothstep(.35,.8,mw)*uStars*.9;
     }
+    #endif
     // Måne med tegnede kratre
     if(uMoonVis>.01){ float m=dot(d,uMoonDir); vec3 r=normalize(cross(uMoonDir,vec3(0.,1.,0.))), up=cross(r,uMoonDir); vec2 mp=vec2(dot(d,r),dot(d,up))/.045; float R=length(mp);
       if(m>0.){ float disk=smoothstep(1.,.955,R); float cr=textureLod(uFoamTex,mp*.09+.31,1.).b; vec3 mc=mix(vec3(.40,.50,.72),vec3(1.,.98,.93),smoothstep(.42,.56,cr))*mix(.7,1.,sqrt(max(1.-R*R,0.)));
-        c=mix(c,mc*.98,disk*uMoonVis); c+=vec3(.36,.52,.85)*(exp(-R*.55)*.5+exp(-R*.14)*.13)*uMoonVis*smoothstep(0.,.35,m); } }
+        
+        #ifndef PROBE
+        c=mix(c,mc*.98,disk*uMoonVis); orb=vec3(.42,.56,.80)*.16*(disk+.35*exp(-max(R-1.,0.)*1.6))*uMoonVis;
+        #endif
+         c+=vec3(.36,.52,.85)*(exp(-R*.55)*.5+exp(-R*.14)*.13)*uMoonVis*smoothstep(0.,.35,m); } }
     // Sol: tydelig skive, varm krone
     if(uSunVis>.01){ float s=max(dot(d,uSunDir),0.); float a=acos(min(s,1.)); sunD=smoothstep(.034,.0305,a)*uSunVis; c+=uSunCol*(exp(-a*26.)*.9+exp(-a*7.)*.18)*uSunVis*(1.-.75*uStorm); }
     // Nordlys: lys samles oppover i høyden, så båndene henger som forheng
@@ -120,12 +133,20 @@ void main(){
       vec3 s=mix(uCloudS*.30,mix(uCloudS,uCloudL,.80),bump*bump*(.7+.6*k)); float gap=exp(-pow(max(acos(min(dot(d,uKeyDir),1.)),0.)*2.6,2.)); 
       s+=uCloudL*gap*(.25+.9*bump); s+=vec3(.55,.68,1.)*uFlash*(.25+bump)*(.25+1.7*pow(max(dot(d,uFlashDir)*.5+.5,0.),4.));
       s=mix(uHor,s,smoothstep(0.,.22,y)*.75+.25); c=mix(c,s,cv*smoothstep(.0,.12,y)*min(1.,uStorm*1.5)*(1.-gap*.72)*.95); open*=1.-cv*uStorm; }
-    c=mix(c,uSunCol*uDisk,sunD*open);
+    #ifndef PROBE
+    c=mix(c,uSunCol*uDisk,sunD*open); orb+=mix(vec3(1.),uSunCol,.35)*sunD*(.30+.25*open);
+    #endif
   } else { vec3 h=skyBase(normalize(vec3(d.x,.004,d.z))); c=mix(h,uDeep,smoothstep(0.,-.03,y)); }
+  if(uMist.x>.001){ vec4 ms=mist(cameraPosition,normalize(vec3(d.x,max(y,0.),d.z)),500.); c=mix(ms.rgb,c,ms.a)+orb*(1.-ms.a)*smoothstep(-.02,.55,y)*1.25; } // blek skive gjennom tåka
   gl_FragColor=vec4(min(c,vec3(60.)),1.);
 }`;
 
+/** Himmelen brettet ut i et lite kart, så havet speiler akkurat de skyene, det nordlyset og de lynene man ser. */
+export const PROBE_GLSL = /* glsl */`uniform sampler2D uProbe; vec3 skyProbe(vec3 d,float lod){ return textureLod(uProbe,vec2(atan(d.z,d.x)*.15915494+.5,sqrt(clamp(d.y,0.,1.))),lod).rgb; }
+`;
+
 export class Sky {
+  private probeMat: THREE.ShaderMaterial; readonly probe = new THREE.WebGLRenderTarget(512, 128, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   mesh: THREE.Mesh; mat: THREE.ShaderMaterial; private rough: THREE.WebGLRenderTarget | null = null; private fine: THREE.WebGLRenderTarget | null = null; private next: THREE.WebGLRenderTarget | null = null; private tile = -1; readonly cloudLod = { value: 3 }; private bakeMat: THREE.ShaderMaterial; private key = '';
   constructor(public su: SkyUniforms, tex: Textures) {
     this.mat = rawMat({
@@ -133,6 +154,7 @@ export class Sky {
       uniforms: { ...su, uMoonDir: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Color() }, uUnderCol: { value: new THREE.Color() }, uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uStars: { value: 0 }, uAurora: { value: 0 }, uTime: { value: 0 }, uUnder: { value: 0 }, uDisk: { value: 22 }, uLod: { value: 0 }, uCloudLod: this.cloudLod, uAurN: { value: 10 }, uAur: { value: new THREE.Vector2() } },
     });
     this.mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.5; this.mesh.name = 'himmel';
+    this.probeMat = fsMat(DOME_FRAG, this.mat.uniforms, { defines: { PROBE: 1 } });
     this.bakeMat = fsMat(CLOUD_BAKE, { uN: { value: tex.noise3 }, uSeed: { value: new THREE.Vector4() }, uCover: { value: 0.5 }, uScale: { value: 1 } });
   }
   /**
@@ -155,6 +177,7 @@ export class Sky {
     f.scissorTest = true; f.scissor.set(x, y, T, T); f.texture.generateMipmaps = last; fs.draw(r, this.bakeMat, f); f.scissorTest = false; r.setRenderTarget(null);
     if (last) { this.tile = -1; this.use(f); this.fine?.dispose(); this.fine = f; this.next = null; } return true;
   }
+  mirror(r: THREE.WebGLRenderer, fs: FsPass) { fs.draw(r, this.probeMat, this.probe); r.setRenderTarget(null); }
   apply(m: Mood, t: number) {
     const u = this.mat.uniforms;
     u.uMoonDir!.value.copy(m.moonDir); u.uDeep!.value.copy(m.c.water).lerp(m.c.deep, 0.5); u.uSunVis!.value = m.sunVis; u.uMoonVis!.value = m.moonVis; u.uStars!.value = m.stars; u.uAurora!.value = m.aurora;

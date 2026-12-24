@@ -1,6 +1,7 @@
 // HUD i spill. update() kalles hver bilderute, så alt går via B-klassen som bare rører DOM ved endring.
 import type { HudData } from './api';
-import { BOATS, holdMax } from '../sim/boats';
+import { grade } from '../sim/sloy';
+import { GEARS, gearOf } from '../client/interact';
 import { MISSIONS, PLAYER_COLORS, REGIONS } from '../sim/content';
 import { icon } from './art';
 import { B, b, clock, h, kg, kick, kr, num } from './dom';
@@ -18,8 +19,9 @@ const HTML = `
 <div class="kamp">
   <svg viewBox="0 0 200 118"><path class="bak" d="${arc(84, -88, 88)}"/><path class="spor" d="${arc(84, -88, 88)}"/><path class="fare" d="${arc(84, 44, 88)}"/><path class="fyll" d="${arc(84, -88, 88)}" pathLength="100"/><g class="nål"><path d="M100 104L95 30L100 10L105 30Z"/></g><circle cx="100" cy="100" r="9"/></svg>
   <b class="ord"></b><span class="dist"></span>
-  <div class="klepp"><span></span><i></i></div>
+  <div class="klepp"><span></span><i></i></div><div class="mot"><i></i><b></b></div>
 </div>
+<div class="vipp"><i></i><b></b></div><div class="sløy"><h4></h4><div class="stang"><i></i></div><p><b></b><span></span></p></div>
 <section class="seddel">
   <h3 class="sted"></h3><div class="fase"><span class="ik"></span><b class="tid"></b><small class="til"></small></div>
   <div class="kvote"><p><b class="kasse-kr"></b><span class="av-kr"></span></p><div class="stang"><i class="dekk"></i><i class="har"></i></div><small class="ombord"></small></div><div class="pluss"></div>
@@ -37,7 +39,7 @@ const HTML = `
         <g clip-path="url(#sh-skrog)"><g class="inni"><path d="M-20 100q15-5 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V280H-20z"/></g></g><path class="ripe" d="M42 82H158"/></g></g>
     <circle class="kant" cx="100" cy="100" r="80"/>
   </svg>
-  <dl><div class="v"><dt>Vann</dt><dd></dd></div><div class="s"><dt>Skrog</dt><dd></dd></div><div class="l"><dt>Last</dt><dd></dd></div><div class="k"><dt>Kasse</dt><dd></dd></div><div class="m"><dt>Motor</dt><dd></dd></div></dl>
+  <dl><div class="v"><dt>Vann</dt><dd></dd></div><div class="s"><dt>Skrog</dt><dd></dd></div><div class="l"><dt>Last</dt><dd></dd></div><div class="k"><dt>På is</dt><dd></dd></div><div class="m"><dt>Motor</dt><dd></dd></div></dl>
 </section>
 <div class="bunn"><div class="tips"></div>
   <div class="kropp"><div class="måler hp"><span>Kropp</span><i></i></div><div class="måler luft"><span>Luft</span><i></i></div></div>
@@ -56,7 +58,7 @@ export class Hud {
     seddel: this.q('.seddel'), sted: this.q('.sted'), fase: this.q('.fase'), fik: this.q('.fase .ik'), tid: this.q('.tid'), til: this.q('.til'), har: this.q('.kasse-kr'), av: this.q('.av-kr'), fHar: this.q('.har'), fDekk: this.q('.dekk'), omb: this.q('.ombord'), kvote: this.q('.kvote'),
     opp: this.q('.oppdrag'), oppT: this.q('.oppdrag p'), oppN: this.q('.oppdrag span'), band: this.q('.band'), fyr: this.q('.fyr'), havn: this.q('.havnavstand'), felt: this.q('.felt'), br: this.q('.brott'), brI: this.q('.brott i'), brB: this.q('.brott b'), komp: this.q('.kompass'), folk: this.q('.folk'),
     båt: this.q('.båt'), inni: this.q('.inni'), hus: this.q('.hus'), lodd: this.q('.kropp-båt'), v: this.q('.v dd'), vb: this.q('.v'), s: this.q('.s dd'), sb: this.q('.s'), l: this.q('.l dd'), k: this.q('.k dd'), kb: this.q('.k'), m: this.q('.m dd'), mb: this.q('.m'),
-    tips: this.q('.tips'), hp: this.q('.hp'), hpF: this.q('.hp i'), luft: this.q('.luft'), luftF: this.q('.luft i'), ekko: this.q('.ekko'), pris: this.q('.prislapp'), prisT: this.q('.prislapp b'), prisK: this.q('.prislapp span'),
+    tips: this.q('.tips'), mot: this.q('.mot'), vi: this.q('.vipp'), viB: this.q('.vipp b'), viI: this.q('.vipp i'), motB: this.q('.mot b'), sl: this.q('.sløy'), slH: this.q('.sløy h4'), slF: this.q('.sløy i'), slB: this.q('.sløy b'), slS: this.q('.sløy p span'), hp: this.q('.hp'), hpF: this.q('.hp i'), luft: this.q('.luft'), luftF: this.q('.luft i'), ekko: this.q('.ekko'), pris: this.q('.prislapp'), prisT: this.q('.prislapp b'), prisK: this.q('.prislapp span'),
     kant: this.q('.kantret'), kantF: this.q('.kantret i'), kantB: this.q('.kantret b'), kantS: this.q('.kantret span'), all: new B(this.el),
   };
   private slots = [...this.el.querySelectorAll('.belte li')].map((e) => new B(e as HTMLElement));
@@ -78,17 +80,23 @@ export class Hud {
     const st = fish?.s;
     n.sikte.c('av', !!pl.helm || st === 'napp');
     n.lad.show(st === 'lader'); if (st === 'lader') { n.ladF.s('stroke-dashoffset', (100 - fish!.power * 100).toFixed(0)); n.lad.c('full', fish!.power > .96); }
+    const kn = d.knife; n.sl.show(!!kn); n.all.c('sløyer', !!kn); if (kn) { const g = grade(kn.q), pull = kn.stage === 'dra'; n.slH.t(pull ? 'DRA!' : kn.slip ? 'Pass fingrene' : Math.abs(kn.shove) > .55 ? 'Båten er ikke enig' : 'Hold streken'); n.slF.s('transform', `scaleX(${(pull ? kn.pull : kn.x).toFixed(2)})`); n.slB.t(g.name); n.slS.t(`×${String(g.k).replace('.', ',')}${kn.slip ? ` · ${kn.slip} plaster` : ''}`); n.sl.c('ille', kn.q < .48); }
+    n.mot.show(st === 'kamp' && !!d.turn && !(fish!.land > 0)); if (d.turn) { n.motB.t(d.turn < 0 ? 'Legg stanga mot VENSTRE' : 'Legg stanga mot HØYRE'); n.mot.c('h', d.turn > 0); }
     n.napp.show(st === 'napp');
     n.kamp.show(st === 'kamp');
     if (st === 'kamp') {
       const f = fish!, t = Math.min(1, Math.max(0, f.tension)), lvl = f.surge || t > .78 ? 2 : f.warn || t > .52 ? 1 : 0;
       n.kF.s('stroke-dashoffset', (100 - t * 100).toFixed(1)); n.nål.a('transform', `rotate(${(t * 176 - 88).toFixed(1)} 100 100)`);
       n.kamp.c('gul', lvl === 1).c('rød', lvl === 2).c('rykk', f.surge).c('varsel', !!f.warn && !f.surge);
-      n.ord.t(lvl === 2 ? 'SLIPP!' : f.warn ? 'Nå kommer den ...' : lvl === 1 ? 'Rolig' : 'Sveiv'); n.dist.t(Math.max(0, Math.round(f.dist)) + ' m igjen' + (f.big ? '. Storfisk' : ''));
+      n.ord.t(f.surge && !d.turn && t < .78 ? 'BRA! HOLD!' : lvl === 2 ? 'SLIPP!' : f.warn ? 'Nå kommer den ...' : lvl === 1 ? 'Rolig' : 'Sveiv'); n.dist.t(Math.max(0, Math.round(f.dist)) + ' m igjen' + (f.big ? '. Storfisk' : ''));
       const kl = f.big && (f.land > 0 || f.dist < 6); n.klepp.show(kl);
       if (kl) { n.kleppF.s('transform', `scaleX(${Math.min(1, f.land).toFixed(2)})`); n.kleppT.t(f.land > 0 ? 'Klepper' : g.players.filter((p) => p.online).length > 1 ? 'Få en venn til å klubbe den, eller hold E' : 'Hold E for å kleppe'); }
     }
     const lost = boat.water >= .999 && !boat.capsized; n.kant.show(boat.capsized || lost).c('tapt', lost); n.kantB.t(lost ? 'Båten går ned' : 'Båten ligger opp ned'); n.kantS.t(lost ? 'Den er tapt. Alt om bord også' : pl.mode === 'uti' ? 'Svøm til kjølen og hamre på E' : 'Svøm til kjølen og vend den sammen'); if (boat.capsized) n.kantF.s('transform', `scaleX(${boat.right.toFixed(2)})`);
+
+    // Båten er på vei rundt: si hvilken vei man skal løpe, sett fra der man står
+    const tip = !boat.capsized && pl.mode === 'dekk' && Math.abs(boat.heel) > .4; n.vi.show(tip);
+    if (tip) { const side = -Math.sign(boat.heel), r = side * Math.cos(pl.yaw), f = -side * Math.sin(pl.yaw), a = Math.atan2(r, f); n.viB.t(Math.abs(boat.heel) > .62 ? 'VI GÅR RUNDT!' : `LØP ${Math.abs(r) > .45 ? (r > 0 ? 'TIL HØYRE' : 'TIL VENSTRE') : f > 0 ? 'FRAM' : 'BAKOVER'}!`); n.viI.s('transform', `rotate(${(a * DEG).toFixed(0)}deg)`); }
 
     // --- kompass ---
     n.br.show(!!d.wave && !gull); if (d.wave) { n.br.c('nær', d.wave.s < 3).c('foran', Math.abs(d.wave.a) < .5); n.brI.s('transform', `rotate(${(d.wave.a * DEG).toFixed(1)}deg)`); n.brB.t(`Brottsjø ${Math.max(0, Math.ceil(d.wave.s))} s`); }
@@ -118,7 +126,7 @@ export class Hud {
     n.sted.t(g.overtime > 0 ? `Overtid ${g.overtime}` : REGIONS[g.region]?.name ?? 'Ukjent farvann');
     if (this.icoKey !== ph) { this.icoKey = ph; n.fik.e.innerHTML = icon(ph === 'natt' ? 'mane' : ph === 'kveld' ? 'kveld' : 'sol'); }
     n.tid.t(clock(left)); n.til.t(ph === 'dag' ? 'til kvelden' : ph === 'kveld' ? 'til natta' : ph === 'natt' ? `til gry. Pris ×${String(Math.round((g.nattpris ?? 2) * 10) / 10).replace('.', ',')}` : ''); n.fase.c('haster', left < 20 && left > 0);
-    this.track(d); let deck = this.held; for (const i of s.it) if (i.kind !== 'mine' && (i.frame === 'b' || i.by >= 0)) deck += i.value;
+    let deck = 0; for (const i of g.kjol ?? []) deck += i.value; for (const i of s.it) if (i.kind !== 'mine' && (i.frame === 'b' || i.by >= 0)) deck += i.value;
     n.har.t(kr(g.cash)); n.av.t('av ' + num(g.quota)); const q = Math.max(1, g.quota);
     n.fHar.s('transform', `scaleX(${Math.min(1, g.cash / q).toFixed(3)})`); n.fDekk.s('transform', `scaleX(${Math.min(1, (g.cash + deck) / q).toFixed(3)})`);
     n.omb.t(deck >= 1 ? (g.cash + deck >= q ? `+${kr(deck)} om bord. Det holder` : `+${kr(deck)} om bord`) : g.cash >= q ? 'Kvoten er i boks' : 'Ingenting om bord'); n.kvote.c('nok', g.cash + deck >= q);
@@ -127,17 +135,9 @@ export class Hud {
     n.felt.t(d.field ?? '').c('av', !d.field || gull).c('dødt', !!d.field?.startsWith('Død'));
     n.havn.t(d.canDock ? 'Trykk R' : num(d.harborDist) + ' m');
     n.v.t(Math.round(boat.water * 100) + ' %'); n.vb.c('ille', boat.water > .45); n.s.t(Math.round(boat.hull * 100) + ' %'); n.sb.c('ille', boat.hull < .4); n.l.t(num(d.weight) + ' kg');
-    const full = holdMax(BOATS[g.boat], g.crew ?? 1); n.k.t(`${boat.hold} av ${full}`); n.kb.c('ille', boat.hold >= full); n.m.t(boat.engine ? 'Går' : 'Av'); n.mb.c('går', boat.engine); n.lodd.c('synker', boat.water > .7); n.hus.show(g.boat === 'sjark');
+    const full = g.kmax ?? 8; n.k.t(`${boat.hold} av ${full}`); n.kb.c('ille', boat.hold >= full); n.m.t((boat.engine ? '' : 'Av, ') + GEARS[gearOf(boat.throttle) + 1]!.toLowerCase()); n.mb.c('går', boat.engine); n.lodd.c('synker', boat.water > .7); n.hus.show(g.boat === 'sjark');
     this.folk(d); this.sonar(d, now);
     const dr = d.draug; n.draug.s('opacity', dr ? (.35 + .5 * dr.reveal).toFixed(2) : g.phase === 'natt' ? '.14' : '0');
-  }
-
-  /** Kassa sender bare antall. Verdien følger vi selv: det som forsvant fra dekk da tallet økte, ligger der. */
-  private held = 0; private holdN = 0; private vals = new Map<number, number>(); private gone: { v: number; t: number }[] = [];
-  private track(d: HudData) {
-    const t = d.s.t, now = new Map<number, number>(); for (const i of d.s.it) if (i.kind !== 'mine') now.set(i.id, i.value);
-    for (const [id, v] of this.vals) if (!now.has(id)) this.gone.push({ v, t }); this.vals = now; this.gone = this.gone.filter((x) => t - x.t < .6 && t >= x.t);
-    const n = d.s.boat.hold; if (n > this.holdN) for (let k = this.holdN; k < n; k++) this.held += this.gone.pop()?.v ?? 0; else if (n < this.holdN) this.held *= n / this.holdN; this.holdN = n;
   }
 
   private folk(d: HudData) {
@@ -148,7 +148,7 @@ export class Hud {
       let r = this.crew.get(p.id);
       if (!r) { const e = h('li', null, h('i', { class: 'bøye' }), h('b'), h('small'), h('span', { class: 'liv' }, h('i'))); r = { e, navn: b(e, 'b'), st: b(e, 'small'), hp: b(e, '.liv i'), all: new B(e) }; this.crew.set(p.id, r); this.n.folk.e.append(e); }
       r.navn.t(p.name || 'Navnløs'); r.all.s('--c', PLAYER_COLORS[p.color % 4] ?? '#fff').c('borte', !p.online).c('nød', !!q && p.online && (q.mode === 'uti' || q.hp < 35 && q.mode === 'dekk'));
-      r.st.t(!p.online ? 'Falt av nettet' : !q ? '' : q.mode === 'maake' ? 'Måke' : q.mode === 'uti' ? (q.air < .4 ? 'Drukner' : 'I sjøen') : q.down > 0 ? 'Ligger' : q.helm ? 'Ved roret' : q.carry ? 'Bærer' : { stang: 'Fisker', oese: 'Øser', klubbe: 'Har klubbe' }[q.tool]);
+      r.st.t(!p.online ? 'Falt av nettet' : !q ? '' : q.mode === 'maake' ? 'Måke' : q.mode === 'uti' ? (q.air < .4 ? 'Drukner' : 'I sjøen') : q.down > 0 ? 'Ligger' : q.helm ? 'Ved roret' : q.gut ? 'Sløyer' : q.carry ? 'Bærer' : { stang: 'Fisker', oese: 'Øser', klubbe: 'Har klubbe' }[q.tool]);
       r.hp.s('transform', `scaleX(${q ? (Math.max(0, q.hp) / 100).toFixed(2) : 0})`);
     }
     for (const [id, r] of this.crew) if (!g.players.some((p) => p.id === id)) { r.e.remove(); this.crew.delete(id); }

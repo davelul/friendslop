@@ -9,6 +9,7 @@ import { models } from '../render/models/index';
 import type { BoatModel, DraugModel, FishModel, HandsModel, PlayerModel, Quality } from '../render/api';
 import { toWorld } from '../sim/player';
 import type { LocalPlayer } from './local';
+import { Life, fishScale } from './life';
 
 type Loot = ReturnType<typeof models.makeLoot>;
 interface ItemView { group: THREE.Group; fish?: FishModel; loot?: Loot; key: string; inHand: boolean }
@@ -27,7 +28,6 @@ class LineView {
   }
 }
 
-const fishScale = (f: FishId, kg: number) => { const d = FISH[f]; return Math.max(0.65, Math.min(2.1, Math.cbrt(kg / ((d.kg[0] + d.kg[1]) / 2)))); };
 /** Rattet på sjarken står bak styrhuset. Rormannen ser over taket fra en barkrakk. */
 const STOOL = 1.45;
 function makeStool() {
@@ -40,7 +40,8 @@ function makeStool() {
 
 /** Setter sammen scenen fra et øyeblikksbilde. Eier ingen regler. */
 export class Stage {
-  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(72, 1, 0.06, 6000); env: Environment; hands: HandsModel; waves: Wave[]; waveSeed: number;
+  private surge = 0; private side = 0; private hitN = 0; private dyp = 0;
+  renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); private life = new Life(this.scene, () => this.boat.group, models); camera = new THREE.PerspectiveCamera(72, 1, 0.06, 6000); env: Environment; hands: HandsModel; waves: Wave[]; waveSeed: number;
   private boat!: BoatModel; private kind: BoatKind | null = null; private players = new Map<Pid, { m: PlayerModel; gull: ReturnType<typeof models.makeGull>; look: string }>(); private items = new Map<number, ItemView>(); private lines = new Map<Pid, LineView>();
   private spots = new Map<number, ReturnType<typeof models.makeSpotMarker>>(); private harbor: ReturnType<typeof models.makeHarbor> | null = null; private harborReg = -1; private draug: DraugModel | null = null; private draugLook = ''; private t = 0; private handFish: THREE.Group; private lastBoat: Vec3 = [0, 0, 0]; boatV: Vec3 = [0, 0, 0]; private lastT = 0; private kick = 0; eyeW: Vec3 = [0, 2, 0]; look: Vec3 = [0, 0, -1]; private menuA = 0;
   constructor(canvas: HTMLCanvasElement, seed: number, public quality: Quality) {
@@ -58,7 +59,7 @@ export class Stage {
     const reg = Math.min(2, g.region); if (reg !== this.harborReg) { if (this.harbor) this.drop(this.harbor.group); this.harbor = models.makeHarbor(reg); this.harborReg = reg; this.scene.add(this.harbor.group); }
     const dT = s.t - this.lastT; if (dT > 1e-4) { const k = Math.min(1, dT * 12); for (let i = 0; i < 3; i++) this.boatV[i] = this.boatV[i]! + ((s.boat.p[i]! - this.lastBoat[i]!) / dT - this.boatV[i]!) * k; if (Math.hypot(...this.boatV) > 40) this.boatV = [0, 0, 0]; this.lastBoat = [...s.boat.p]; this.lastT = s.t; }
     const night = Math.max(0, Math.min(1, (s.day - 0.42) / 0.12)) * (s.day > 0.93 ? (1 - s.day) / 0.07 : 1), b = s.boat;
-    this.boat.group.position.set(...b.p); this.boat.group.quaternion.set(...b.q); this.boat.update(b, dt, this.t, Math.max(night, s.storm * 0.7), g.upgrades); this.harbor!.update(dt, this.t, night);
+    this.boat.group.position.set(...b.p); this.boat.group.quaternion.set(...b.q); this.boat.update(b, dt, this.t, Math.max(night, s.storm * 0.7, this.dyp * 0.6), g.upgrades); this.harbor!.update(dt, this.t, night);
 
     // Folk
     const seen = new Set<Pid>(); this.stool.visible = false;
@@ -84,10 +85,11 @@ export class Stage {
     for (const i of s.it) {
       live.add(i.id); const key = `${i.kind}${i.fish}${i.mut}`; let v = this.items.get(i.id); if (v && v.key !== key) { v.group.parent?.remove(v.group); this.items.delete(i.id); v = undefined; }
       if (!v) { const f = i.kind === 'fisk' ? models.makeFish(i.fish!, i.mut) : undefined, l = f ? undefined : models.makeLoot(i.kind as 'mine' | 'vrakgods'); v = { group: (f ?? l)!.group, fish: f, loot: l, key, inHand: false }; if (i.fish) { v.group.scale.setScalar(fishScale(i.fish, i.kg)); } this.items.set(i.id, v); this.scene.add(v.group); }
-      this.putItem(v, i, s, me); v.fish?.update({ alive: i.alive, stun: i.stun, carried: i.by >= 0, t: this.t }, dt); v.loot?.update({ fuse: i.fuse, t: this.t });
+      this.putItem(v, i, s, me); v.fish?.update({ alive: i.alive, stun: i.stun, carried: i.by >= 0, t: this.t, hits: i.hits, flat: i.flat, gutted: i.sl }, dt); v.group.visible = i.gut === undefined || i.gut !== me; v.loot?.update({ fuse: i.fuse, t: this.t });
     }
     for (const [id, v] of this.items) if (!live.has(id)) { v.group.parent?.remove(v.group); this.items.delete(id); }
 
+    this.life.cooler(g, dt, this.t); this.life.world(s, dt, this.t);
     // Fiskefelt
     const sp = new Set<number>(); for (const x of g.spots) { sp.add(x.id); let v = this.spots.get(x.id); if (!v) { v = models.makeSpotMarker(x.kind); this.spots.set(x.id, v); this.scene.add(v.group); } v.group.position.set(x.p[0], this.water(x.p[0], x.p[2], s) * 0.6, x.p[2]); const d = Math.hypot(x.p[0] - this.eyeW[0], x.p[2] - this.eyeW[2]); v.group.visible = d > 27; if (v.group.visible) { v.group.scale.setScalar(Math.min(1, (d - 26) / 12)); v.update(dt, this.t); } }
     for (const [id, v] of this.spots) if (!sp.has(id)) { this.drop(v.group); this.spots.delete(id); }
@@ -105,9 +107,14 @@ export class Stage {
   }
   /** Fisken på kroken: ryggen i vannflata, hopp når den rykker, spreller ved ripa. */
   private showCatch(v: LineView, l: LineSnap, s: Snapshot, dt: number) {
-    if (l.s !== 'kamp') { if (v.catch) v.catch.group.visible = false; return; }
+    if (l.s !== 'kamp' && l.s !== 'inn') { if (v.catch) v.catch.group.visible = false; return; }
     if (!v.catch) { const fish = l.fish ? models.makeFish(l.fish, l.mut) : undefined, loot = fish ? undefined : models.makeLoot(l.loot ?? 'vrakgods'); v.catch = { group: (fish ?? loot)!.group, fish, loot }; if (l.fish) v.catch.group.scale.setScalar(fishScale(l.fish, l.kg ?? 1)); this.scene.add(v.catch.group); }
-    const g = v.catch.group, wy = this.water(l.p[0], l.p[2], s), land = l.land > 0; v.leap = l.surge ? v.leap + dt : 0; const dip = l.warn ? 0.35 : 0, hop = l.surge && !land ? Math.abs(Math.sin(v.leap * 5.2)) * (l.big ? 0.7 : 0.55) : 0;
+    const g = v.catch.group, wy = this.water(l.p[0], l.p[2], s);
+    if (l.s === 'inn') { // henger i kjeften og svinger inn over ripa
+      const k = l.lift ?? 0, len = l.fish ? FISH[l.fish].shape.len * fishScale(l.fish, l.kg ?? 1) : 0.4, big = 1 + Math.max(0, 0.5 - k) * 0.9, a = Math.atan2(this.eyeW[0] - l.p[0], this.eyeW[2] - l.p[2]); v.leap = Math.min(1, v.leap + dt * 4); g.visible = true; if (l.fish) g.scale.setScalar(fishScale(l.fish, l.kg ?? 1) * big);
+      g.rotation.set(0, a + Math.PI / 2 + Math.sin(this.t * 9) * 0.5, -Math.PI / 2 * v.leap + Math.sin(this.t * 15) * 0.22 * (1 - k * 0.4), 'YXZ'); g.position.set(l.p[0], l.p[1] - len * 0.5 * big * v.leap, l.p[2]); v.catch.fish?.update({ alive: true, stun: false, carried: false, t: this.t, hang: true }, dt); v.catch.loot?.update({ t: this.t }); return;
+    }
+    const land = l.land > 0; v.leap = l.surge ? v.leap + dt : 0; const dip = l.warn ? 0.35 : 0, hop = l.surge && !land ? Math.abs(Math.sin(v.leap * 5.2)) * (l.big ? 0.7 : 0.55) : 0;
     if (l.fish) g.scale.setScalar(fishScale(l.fish, l.kg ?? 1) * (land ? 1.1 : 1.25 + Math.min(1.1, l.dist * 0.07))); // overdrevet på avstand, ellers ser man den ikke
     g.visible = land || l.surge || l.dist < 14; g.position.set(l.p[0], wy + hop - (land ? 0.02 - l.land * 0.35 : 0.06 + dip), l.p[2]); const away = Math.atan2(this.eyeW[0] - l.p[0], this.eyeW[2] - l.p[2]);
     g.rotation.set(land ? Math.sin(this.t * 13) * 0.25 : hop > 0.05 ? Math.cos(v.leap * 5.2) * 0.7 : 0.08, away + (land ? Math.PI / 2 + Math.sin(this.t * 11) * 0.35 : Math.sin(this.t * 6) * 0.35), land ? Math.sin(this.t * 17) * 0.5 : Math.sin(this.t * 9) * 0.2, 'YXZ');
@@ -140,20 +147,26 @@ export class Stage {
     }
     cam.updateMatrixWorld(); cam.getWorldDirection(V); this.look = [V.x, V.y, V.z];
 
-    const mine = s.ln.find((l) => l.pid === me), carry = !!mp?.carry, H = this.hands;
-    if (this.firstPerson && lp && mp) H.update({ tool: lp.tool, carry, swing: mp.swing, charge: mine?.s === 'lader' ? mine.power : 0, tension: mine?.s === 'kamp' ? mine.tension : 0, reeling: lp.use && mine?.s === 'kamp', kg: mine?.s === 'kamp' ? mine.kg : undefined, helm: mp.helm, boat: g.boat, speed: Math.hypot(lp.body.v[0], lp.body.v[2]), night, hidden: mp.mode !== 'dekk' || lp.body.down > 0.15 }, dt, this.t);
+    this.dyp += ((s.dyp ?? 0) - this.dyp) * Math.min(1, dt * 0.8); const mine = s.ln.find((l) => l.pid === me), carry = !!mp?.carry, H = this.hands;
+    if (this.firstPerson && lp && mp) H.update({ tool: lp.tool, carry, swing: mp.swing, charge: mine?.s === 'lader' ? mine.power : 0, tension: mine?.s === 'kamp' || mine?.s === 'inn' ? mine.tension : 0, reeling: lp.use && mine?.s === 'kamp', kg: mine?.s === 'kamp' || mine?.s === 'inn' ? mine.kg : undefined, ...this.rodFeel(mine, lp, s, dt), gut: lp.knife && !lp.knife.done ? lp.knife.v : null, throttle: s.boat.throttle, helm: mp.helm, boat: g.boat, speed: Math.hypot(lp.body.v[0], lp.body.v[2]), night, hidden: mp.mode !== 'dekk' || lp.body.down > 0.15 }, dt, this.t);
     H.scene.updateMatrixWorld();
     const act = new Set<Pid>(); const a = new THREE.Vector3(), z = new THREE.Vector3();
     for (const l of s.ln) {
       if (l.s === 'lader') continue; act.add(l.pid); let v = this.lines.get(l.pid); if (!v) { v = new LineView(); this.lines.set(l.pid, v); this.scene.add(v.mesh, v.bob); }
       if (l.pid === me && this.firstPerson) { H.camera.updateMatrixWorld(); H.rodTip.getWorldPosition(a).project(H.camera); a.z = 0.5; a.unproject(cam).sub(cam.position).normalize().multiplyScalar(1.7).add(cam.position); } else { const p = this.players.get(l.pid); if (!p) continue; p.m.group.updateMatrixWorld(); p.m.rodTip.getWorldPosition(a); }
-      z.set(...l.p); if (l.s === 'napp') z.y -= 0.12 + Math.abs(Math.sin(this.t * 22)) * 0.16; v.bob.position.copy(z); v.bob.scale.setScalar(1.3 + l.dist * 0.07); v.bob.visible = l.s !== 'kamp'; this.showCatch(v, l, s, dt); v.set(a, z, l.s === 'kamp' ? Math.max(0, 0.35 - l.tension) * 1.5 : l.s === 'flyr' ? 0.3 : Math.min(1.3, l.dist * 0.07), cam, l.s === 'kamp' ? Math.min(1, l.tension) : 0);
+      z.set(...l.p); if (l.s === 'napp') z.y -= 0.12 + Math.abs(Math.sin(this.t * 22)) * 0.16; v.bob.position.copy(z); v.bob.scale.setScalar(1.3 + l.dist * 0.07); v.bob.visible = l.s !== 'kamp' && l.s !== 'inn'; this.showCatch(v, l, s, dt); v.set(a, z, l.s === 'kamp' ? Math.max(0, 0.35 - l.tension) * 1.5 : l.s === 'flyr' ? 0.3 : Math.min(1.3, l.dist * 0.07), cam, l.s === 'kamp' ? Math.min(1, l.tension) : 0);
     }
     for (const [id, v] of this.lines) if (!act.has(id)) { this.scene.remove(v.mesh, v.bob); if (v.catch) this.scene.remove(v.catch.group); v.mesh.geometry.dispose(); this.lines.delete(id); }
-    this.env.update({ t: s.t, sea: s.sea, day: s.day, storm: s.storm, region: Math.min(2, g.region), boat: s.boat, boatKind: g.boat, boatSpeed: Math.hypot(this.boatV[0], this.boatV[2]), boatVisible: true, rogue: s.rw ?? null }, dt);
+    this.env.update({ t: s.t, sea: s.sea, day: s.day, storm: s.storm, region: Math.min(2, g.region), boat: s.boat, boatKind: g.boat, boatSpeed: Math.hypot(this.boatV[0], this.boatV[2]), boatVisible: true, rogue: s.rw ?? null, fog: this.dyp }, dt);
     this.preheat(); this.env.render(this.firstPerson && mp?.mode === 'dekk' ? { scene: H.scene, camera: H.camera } : undefined);
   }
-  event(e: GameEvent, s: Snapshot) {
+  /** Verdier til hendene, myket opp så stanga aldri rykker mellom to tilstander. */
+  private rodFeel(l: LineSnap | undefined, lp: LocalPlayer, s: Snapshot, dt: number) {
+    const f = l?.s === 'kamp' ? l : null; let side = 0; if (f) side = Math.max(-1, Math.min(1, wrapAngle(lp.body.yaw + qheading(s.boat.q) - Math.atan2(-(f.p[0] - this.eyeW[0]), -(f.p[2] - this.eyeW[2]))) / 0.8));
+    this.side += (side - this.side) * Math.min(1, dt * 7); this.surge += ((f?.surge ? 1 : 0) - this.surge) * Math.min(1, dt * 9); return { line: l?.s ?? null, reelV: l?.s === 'hjem' ? 1 : l?.reelV ?? 0, side: this.side, surge: this.surge, lift: l?.lift ?? 0, hitN: this.hitN };
+  }
+  event(e: GameEvent, s: Snapshot, me = -1) {
+    if ((e.k === 'klask' || (e.k === 'hit' && e.what !== 'luft')) && e.by === me) this.hitN++;
     if (e.k === 'splash') this.env.splash(e.p, e.big); else if (e.k === 'boom') this.env.explosion(e.p); else if (e.k === 'thunder') this.env.lightning(); else if (e.k === 'zap') this.env.zap(e.from, e.to);
     else if (e.k === 'overboard') this.env.splash([e.p[0], this.water(e.p[0], e.p[2], s), e.p[2]], 2.6); else if (e.k === 'bail') this.env.splash([e.p[0] + 0.8, this.water(e.p[0], e.p[2], s), e.p[2]], 0.6); else if (e.k === 'capsize') this.env.splash([...s.boat.p] as Vec3, 6);
   }
@@ -161,12 +174,12 @@ export class Stage {
   /** Tegner alt en gang, bitte lite, mens menyen vises. Ellers hakker spillet første gang hver fisk dukker opp. */
   private cold: (() => THREE.Object3D)[] = [
     ...FISH_IDS.map((id) => () => models.makeFish(id, null).group), ...(['gyllen', 'gigantisk', 'eksplosiv', 'spokelse'] as const).map((m) => () => models.makeFish('torsk', m).group),
-    ...(['mine', 'vrakgods'] as const).map((l) => () => models.makeLoot(l).group), () => models.makeCrate().group, () => { const g = models.makeGull(); g.setThief(true); return g.group; }, () => { const d = models.makeDraug(); d.setLook(0, 'sydvest', 'x'); d.setReveal(1); return d.group; }, () => models.makePlayer().group,
+    ...(['mine', 'vrakgods'] as const).map((l) => () => models.makeLoot(l).group), () => models.makeCrate().group, () => { const g = models.makeGull(); g.setThief(true); return g.group; }, () => { const d = models.makeDraug(); d.setLook(0, 'sydvest', 'x'); d.setReveal(1); return d.group; }, () => models.makePlayer().group, ...this.life.cold(),
   ];
   private warm: THREE.Object3D | null = null; private warmN = 0;
   private preheat() {
     if (this.warm && ++this.warmN < 3) return; if (this.warm) { this.camera.remove(this.warm); this.warm = null; } const f = this.cold.shift(); if (!f) return;
     if (!this.camera.parent) this.scene.add(this.camera); const g = new THREE.Group(); g.add(f()); g.scale.setScalar(0.0004); g.position.set(0, 0, -1); this.camera.add(g); this.warm = g; this.warmN = 0;
   }
-  clear() { this.lastT = 0; this.lastBoat = [0, 0, 0]; this.boatV = [0, 0, 0]; for (const v of this.items.values()) v.group.parent?.remove(v.group); this.items.clear(); }
+  clear() { this.lastT = 0; this.lastBoat = [0, 0, 0]; this.boatV = [0, 0, 0]; for (const v of this.items.values()) v.group.parent?.remove(v.group); this.items.clear(); this.life.clear(); }
 }

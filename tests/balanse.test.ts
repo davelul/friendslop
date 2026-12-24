@@ -5,7 +5,7 @@ import { Bot, simulate } from './bot';
 /** Én kamp mot én fisk. react: sekunder fra signalet til spilleren gjør noe. follow=false bryr seg ikke om målingen. */
 function fight(id: FishId, kg: number, seed: number, follow: boolean, react: number) {
   const w = new World(seed, true); w.join(0, { name: 'A', hat: 'ingen' }, 'a'); w.startRun(); (w as any).evT = 1e9; const p = w.players.get(0)!; p.tool = 'stang';
-  p.line = { s: 'kamp', power: 0, dir: 1, p: [8, 0, 0], v: [0, 0, 0], wait: 0, win: 0, fish: FISH[id], loot: null, mut: null, kg, stam: 1, surge: 0, next: 1.2, ten: 0.25, slack: 0, d: 14, ang: 1.5, land: 0, spot: null, age: 0, jig: 0, sAge: 0 } as any;
+  p.line = { s: 'kamp', power: 0, dir: 1, p: [8, 0, 0], v: [0, 0, 0], wait: 0, win: 0, fish: FISH[id], loot: null, mut: null, kg, stam: 1, surge: 0, next: 1.2, ten: 0.25, slack: 0, d: 14, ang: 1.5, land: 0, spot: null, age: 0, jig: 0, sAge: 0, rv: 0, run: 0, lift: 0, from: null } as any;
   const see: boolean[] = [], n = Math.round(react / DT); let t = 0; for (; t < 120 && p.line && p.mode === 'dekk'; t += DT) {
     const l = p.line; see.push(l.surge > 0 || l.next < 0.5 - 0.24 * FISH[id].fight || l.ten > 0.78); const danger = see[Math.max(0, see.length - 1 - n)]!;
     p.use = l.land > 0 ? false : !follow || !danger; p.inT = w.t; p.down = 0; if (l.land > 0 && w.n % 9 === 0) w.cmd(0, { k: 'klepp' }); w.step(DT);

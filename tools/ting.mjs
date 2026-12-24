@@ -1,6 +1,6 @@
 // Skjermbilder av hendelsene til sjøs. node tools/ting.mjs <url>
-import { chromium } from 'playwright-core';
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+import { launch } from './trygg.mjs';
+const b = await launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const seen = new Set(); p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 500))); p.on('console', (m) => { if (m.type() === 'error' && !seen.has(m.text())) { seen.add(m.text()); console.log(m.text().slice(0, 300)); } });
 await p.goto((process.argv[2] ?? 'http://127.0.0.1:5191/') + '?test'); await p.waitForFunction(() => window.sh?.stage); await p.getByText('Spill alene').first().evaluate((e) => e.click()); await p.waitForTimeout(500);
 const shot = (n) => p.screenshot({ path: `shots/ting-${n}.png` }), ev = (f, a) => p.evaluate(f, a), wait = (t) => p.waitForTimeout(t);

@@ -15,12 +15,12 @@ it('gjenopptatt plass går til riktig person, og en måke forblir måke', () => 
   const w = mk(3); w.players.get(1)!.info.stats.fish = 5; (w as any).die(w.players.get(2)); w.leave(1); w.leave(2); w.join(1, { name: 'P2', hat: 'ingen' }, 'k2'); w.join(2, { name: 'P1', hat: 'ingen' }, 'k1');
   expect(w.players.get(2)!.info.stats.fish).toBe(5); expect(w.players.get(1)!.mode).toBe('maake'); expect(w.players.size).toBe(3);
 });
-it('gassen slippes når rormannen blir borte, og ødelagte meldinger velter ingenting', () => {
-  const w = mk(2), p = w.players.get(0)!; p.helm = true; p.thr = 1; p.inT = w.t; run(w, 0.3); expect(w.boat.throttle).toBe(1); run(w, 1); expect(w.boat.throttle).toBe(0);
+it('giret står når rormannen slipper, og ødelagte meldinger velter ingenting', () => {
+  const w = mk(2), p = w.players.get(0)!; p.helm = true; p.thr = 1; p.inT = w.t; run(w, 0.3); expect(w.gear).toBe(1); p.thr = 0; p.helm = false; run(w, 3); expect(w.gear).toBe(1); expect(w.boat.throttle).toBeCloseTo(1 / 3, 2);
   w.input(1, null as unknown as PlayerInput); w.cmd(1, null as unknown as Cmd); w.input(1, { n: 5, p: [40, 0, 0], mode: 'dekk', yaw: 0, pitch: 0, speed: 0, tool: 'stang', use: false, thr: 0, rud: 0, warp: 99 } as PlayerInput); expect(w.players.get(1)!.p[0]).toBeLessThan(2); w.join(3, { name: '', hat: 'x' as never }, 'z'); expect(w.players.get(3)!.info.hat).toBe('ingen');
 });
 it('storfisk kan faktisk landes med kleppen', () => {
-  const w = mk(1), p = w.players.get(0)!; p.tool = 'stang'; p.line = { s: 'kamp', power: 0, dir: 1, p: [2, 0, 0], v: [0, 0, 0], wait: 0, win: 0, fish: FISH.kveite, loot: null, mut: null, kg: 50, stam: 0.2, surge: 0, next: 2, ten: 0.2, slack: 0, d: 1.6, ang: 0, land: 0.02, spot: null, age: 0, jig: 0, sAge: 0 } as any;
+  const w = mk(1), p = w.players.get(0)!; p.tool = 'stang'; p.line = { s: 'kamp', power: 0, dir: 1, p: [2, 0, 0], v: [0, 0, 0], wait: 0, win: 0, fish: FISH.kveite, loot: null, mut: null, kg: 50, stam: 0.2, surge: 0, next: 2, ten: 0.2, slack: 0, d: 1.6, ang: 0, land: 0.02, spot: null, age: 0, jig: 0, sAge: 0, rv: 0, run: 0, lift: 0, from: null } as any;
   for (let i = 0; i < 60 * 12 && p.line; i++) { p.inT = w.t; if (i % 8 === 0) w.cmd(0, { k: 'klepp' }); w.step(DT); } expect(w.items.some((i) => i.fish === 'kveite')).toBe(true);
 });
 it('kassa gir utstyr, tyvmåka lar seg skremme, brottsjøen passerer', () => {

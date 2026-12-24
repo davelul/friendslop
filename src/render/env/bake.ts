@@ -23,7 +23,9 @@ export class FsPass {
  * Materiale uten threes egne tillegg. Vanlige materialer bygges på nytt når antall lys i scenen endrer seg (båtbytte, ny kvalitet),
  * disse gjør det aldri. Derfor hakker ikke havet når noen kjøper sjark.
  */
-const PRE = 'precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;\n#define texture2D texture\n';
+/** Hva skjermkortet kan tegne til. 2: alt av flyttall, 1: bare halve, 0: bare vanlige farger (da faller småsjøen bort, men spillet vises). */
+export const floatRT = (r: THREE.WebGLRenderer): 0 | 1 | 2 => (r.extensions.has('EXT_color_buffer_float') ? 2 : r.extensions.has('EXT_color_buffer_half_float') ? 1 : 0);
+const PRE = 'precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision highp sampler2DArray;\n#define texture2D texture\n';
 export const rawMat = (p: THREE.ShaderMaterialParameters) => new THREE.RawShaderMaterial({
   ...p, glslVersion: THREE.GLSL3,
   vertexShader: PRE + '#define attribute in\n#define varying out\nuniform mat4 projectionMatrix,viewMatrix; uniform vec3 cameraPosition; in vec3 position;\n' + p.vertexShader,
@@ -84,6 +86,19 @@ void main(){
   gl_FragColor=vec4(clamp(L,0.,1.),clamp(fine,0.,1.),clamp(soft,0.,1.),clamp(st,0.,1.));
 }`;
 
+// Skumtrevler. R tråder på langs av y (vindretningen), G myke skyer, B småbobler, A nett med hull. Alle er jevnt fordelt fra 0 til 1, så dekningen kan styres med en terskel.
+const WISP = NOISE_GLSL + /* glsl */`
+float eq(float x,float m,float s){ return .5+.5*tanh((x-m)/s); }
+void main(){
+  vec2 w=vec2(fbm(vUv*3.,vec2(3.),1.,4),fbm(vUv*3.,vec2(3.),9.,4)), w2=vec2(fbm((vUv+w*.10)*vec2(9.,6.),vec2(9.,6.),21.,3),fbm((vUv+w*.10)*vec2(9.,6.),vec2(9.,6.),29.,3));
+  vec2 q=vUv+w*vec2(.085,.12)+w2*vec2(.022,.03);
+  float st=0.,a=.5,A=0.; vec2 f=vec2(6.,3.); for(int i=0;i<5;i++){ float n=pn(q*f,f,90.+float(i)); float r=1.-abs(n)*2.1; st+=a*r*mix(1.,st/max(A,1e-3)*.5+.5,.6); A+=a; f*=2.; a*=.56; } st/=A;
+  float soft=fbm(vUv*vec2(4.,3.)+w*.9+w2*.18,vec2(4.,3.),71.,6);
+  vec2 b=vUv+w2*.012; vec3 v1=vor(b*46.,vec2(46.),61.), v2=vor(b*97.,vec2(97.),62.); float bub=(v1.y-v1.x)*.6+(v2.y-v2.x)*.4;
+  vec2 c=vUv+w*.10+w2*.030; vec3 h1=vor(c*vec2(9.,6.),vec2(9.,6.),51.), h2=vor((c+w2*.01)*vec2(21.,15.),vec2(21.,15.),52.); float web=1.-smoothstep(.0,.55,h1.y-h1.x)*.62-smoothstep(.0,.6,h2.y-h2.x)*.38;
+  gl_FragColor=vec4(eq(st,.50,.26),eq(soft,.0,.26),1.-smoothstep(.02,.42,bub),eq(web,.42,.30));
+}`;
+
 const ICE = NOISE_GLSL + /* glsl */`
 void main(){ vec2 w=vec2(fbm(vUv*9.,vec2(9.),1.,3),fbm(vUv*9.,vec2(9.),5.,3)); vec3 v=vor((vUv+w*.034)*11.,vec2(11.),7.);
  gl_FragColor=vec4(clamp((v.y-v.x)*1.4,0.,1.),v.z,fbm(vUv*24.,vec2(24.),15.,4)*.5+.5,1.); }`;
@@ -105,7 +120,7 @@ void main(){ vec3 p=vec3(vUv,uZ);
   gl_FragColor=vec4(pw,w2,clamp(lo*1.1+.5,0.,1.),1.); }`;
 
 const noColor = { colorSpace: THREE.NoColorSpace, depthBuffer: false, stencilBuffer: false } as const;
-export interface Textures { ripple: THREE.Texture; foam: THREE.Texture; ice: THREE.Texture; noise3: THREE.Texture }
+export interface Textures { ripple: THREE.Texture; foam: THREE.Texture; ice: THREE.Texture; wisp: THREE.Texture; noise3: THREE.Texture }
 
 export function bakeTextures(r: THREE.WebGLRenderer, fs: FsPass): Textures {
   const aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
@@ -119,7 +134,7 @@ export function bakeTextures(r: THREE.WebGLRenderer, fs: FsPass): Textures {
   const m3 = fsMat(NOISE3, { uZ: { value: 0 } });
   for (let i = 0; i < n; i++) { m3.uniforms.uZ!.value = (i + 0.5) / n; fs.draw(r, m3, n3, i); }
   m3.dispose();
-  const out = { ripple: mk(RIPPLE, 512, THREE.HalfFloatType), foam: mk(FOAM, 512, THREE.UnsignedByteType), ice: mk(ICE, 512, THREE.UnsignedByteType), noise3: n3.texture };
+  const out = { ripple: mk(RIPPLE, 512, THREE.HalfFloatType), foam: mk(FOAM, 512, THREE.UnsignedByteType), ice: mk(ICE, 512, THREE.UnsignedByteType), wisp: mk(WISP, 1024, THREE.UnsignedByteType), noise3: n3.texture };
   r.setRenderTarget(null);
   return out;
 }

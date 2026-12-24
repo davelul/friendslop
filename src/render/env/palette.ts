@@ -11,8 +11,8 @@ type N = (typeof NUMS)[number];
 type Key = { t: number } & Record<C, string> & Record<N, number>;
 
 const KEYS: Key[] = [
-  { t: 0, zen: '#2272cc', mid: '#74bdea', hor: '#dcf0ee', glow: '#ffe0a0', cloud: '#fff3df', shade: '#86a8c8', deep: '#03303a', water: '#0b6c7e', shal: '#4adccb', foam: '#fff3de', sun: '#ffe2ae', hemiS: '#a4d2f2', hemiG: '#2f8486', sunI: 3.5, hemiI: 1.55, fog: 1, expo: 1, warm: 1 },
-  { t: 0.25, zen: '#1163cc', mid: '#51aaee', hor: '#cdeaf4', glow: '#fff0c8', cloud: '#ffffff', shade: '#8fb0d0', deep: '#03303c', water: '#0a7088', shal: '#46e0d2', foam: '#fff8ea', sun: '#fff0d0', hemiS: '#a6d6fa', hemiG: '#2f8a8c', sunI: 4, hemiI: 1.6, fog: 0.85, expo: 1, warm: 0.85 },
+  { t: 0, zen: '#2272cc', mid: '#74bdea', hor: '#dcf0ee', glow: '#ffe0a0', cloud: '#fff3df', shade: '#86a8c8', deep: '#03303a', water: '#0b6c7e', shal: '#40cfd2', foam: '#fff3de', sun: '#ffe2ae', hemiS: '#a4d2f2', hemiG: '#2f8486', sunI: 3.5, hemiI: 1.55, fog: 1, expo: 1, warm: 1 },
+  { t: 0.25, zen: '#1163cc', mid: '#51aaee', hor: '#cdeaf4', glow: '#fff0c8', cloud: '#ffffff', shade: '#8fb0d0', deep: '#03303c', water: '#0a7088', shal: '#3cd2da', foam: '#fff8ea', sun: '#fff0d0', hemiS: '#a6d6fa', hemiG: '#2f8a8c', sunI: 4, hemiI: 1.6, fog: 0.85, expo: 1, warm: 0.85 },
   { t: 0.42, zen: '#245fb4', mid: '#8fb6d4', hor: '#ffdca6', glow: '#ffb654', cloud: '#ffe6bd', shade: '#8b8fb4', deep: '#04242e', water: '#125a70', shal: '#54d2bc', foam: '#ffeccb', sun: '#ffc777', hemiS: '#b4c4e0', hemiG: '#4a7a78', sunI: 3.8, hemiI: 1.4, fog: 1.1, expo: 1, warm: 1.1 },
   { t: 0.5, zen: '#25408e', mid: '#9c6aa6', hor: '#ffa070', glow: '#ff7430', cloud: '#ffb184', shade: '#66568c', deep: '#050f22', water: '#1c3558', shal: '#36b2a4', foam: '#ffd8c0', sun: '#ff9148', hemiS: '#b494c8', hemiG: '#4c5478', sunI: 3.4, hemiI: 1.4, fog: 1.2, expo: 1.02, warm: 1.25 },
   { t: 0.57, zen: '#111e50', mid: '#40397c', hor: '#b0617c', glow: '#dc5c38', cloud: '#87648e', shade: '#2a2950', deep: '#030a19', water: '#0e2b45', shal: '#23909a', foam: '#d8bccb', sun: '#c090c0', hemiS: '#6a68b0', hemiG: '#2c3c5c', sunI: 1.0, hemiI: 1.5, fog: 1.2, expo: 1.05, warm: 0.6 },

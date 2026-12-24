@@ -14,7 +14,7 @@ void main(){ vec3 v=vW-cameraPosition; float dist=length(v); vec3 d=v/dist; vec3
   float gr=texture2D(uFoamTex,vec2(atan(v.z,v.x)*9.,vW.y*.006)).b; c*=.82+.4*gr;
   vec3 hz=skyBase(normalize(vec3(d.x,max(d.y,.012)+.01,d.z)));
   float f=1.-exp(-dist*uHaze*(.75+1.3*exp(-max(vW.y,0.)*.016))); f=clamp(f,.18,.95); c=mix(c,hz*mix(.97,.84,uNight),f);
-  c+=vec3(1.,.72,.34)*vG*uNight*2.4; if(uUnder>.5) c=uUnderCol*.6; gl_FragColor=vec4(c,1.); }`;
+  c+=vec3(1.,.72,.34)*vG*uNight*2.4; if(uMist.x>.001){ vec4 ms=mist(cameraPosition,normalize(vec3(d.x,max(d.y,0.),d.z)),dist); c=mix(ms.rgb,c,ms.a); } if(uUnder>.5) c=uUnderCol*.6; gl_FragColor=vec4(c,1.); }`;
 
 class Builder {
   p: number[] = []; c: number[] = []; g: number[] = [];
@@ -36,12 +36,12 @@ export class Islands {
     // Fyrlykt: glød og to roterende lyskjegler
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1, -1, -1, 2, 1, -1, 2, 1, 1, 2, -1, 1, 2]), 3)); g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11]);
     this.beamMat = rawMat({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uP: { value: this.light }, uA: { value: 0 }, uI: { value: 0 } },
-      vertexShader: /* glsl */`uniform vec3 uP; uniform float uA; varying vec3 vP; varying float vF; void main(){ vP=position; vec3 toC=normalize(cameraPosition-uP); vec3 p; vF=1.;
-        if(position.z<.5){ vec3 r=normalize(cross(vec3(0.,1.,0.),toC)); p=uP+(r*position.x+vec3(0.,1.,0.)*position.y)*70.; float a=max(cos(uA+atan(toC.z,toC.x)),0.); vF=.22+pow(a,14.)*2.6+pow(max(-cos(uA+atan(toC.z,toC.x)),0.),14.)*2.6; }
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uP: { value: this.light }, uA: { value: 0 }, uI: { value: 0 }, uMist: su.uMist },
+      vertexShader: /* glsl */`uniform vec3 uP; uniform float uA; uniform vec4 uMist; varying vec3 vP; varying float vF; void main(){ vP=position; vec3 toC=normalize(cameraPosition-uP); vec3 p; vF=1.;
+        if(position.z<.5){ vec3 r=normalize(cross(vec3(0.,1.,0.),toC)); p=uP+(r*position.x+vec3(0.,1.,0.)*position.y)*70.*(1.+1.6*uMist.x); float a=max(cos(uA+atan(toC.z,toC.x)),0.); vF=.22+pow(a,14.)*2.6+pow(max(-cos(uA+atan(toC.z,toC.x)),0.),14.)*2.6; }
         else { float an=uA+(position.z-1.)*3.14159265; vec3 dir=vec3(cos(an),.0,-sin(an)); float t=position.x*.5+.5; vec3 w=normalize(cross(dir,toC)); p=uP+dir*t*620.+w*position.y*mix(2.5,58.,t); vF=.30; }
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); gl_Position.z=min(gl_Position.z,gl_Position.w*.99999); }`,
-      fragmentShader: /* glsl */`varying vec3 vP; varying float vF; uniform float uI; void main(){ float a; if(vP.z<.5){ float r=length(vP.xy); a=smoothstep(1.,0.,r); a=a*a*a*.5+smoothstep(.10,.03,r)*3.; } else { float t=vP.x*.5+.5; a=(1.-t)*(1.-t)*smoothstep(1.,0.,abs(vP.y)); } gl_FragColor=vec4(vec3(1.,.86,.58)*a*vF*uI,1.); }`,
+      fragmentShader: /* glsl */`varying vec3 vP; varying float vF; uniform float uI; uniform vec4 uMist; void main(){ float a; if(vP.z<.5){ float r=length(vP.xy); a=smoothstep(1.,0.,r); a=a*a*a*.5+smoothstep(.10,.03,r)*3.*(1.-uMist.x); a*=1.-.55*uMist.x; } else { float t=vP.x*.5+.5; a=(1.-t)*(1.-t)*smoothstep(1.,0.,abs(vP.y))*(1.-uMist.x); } gl_FragColor=vec4(vec3(1.,.86,.58)*a*vF*uI,1.); }`,
     });
     this.beam = new THREE.Mesh(g, this.beamMat); this.beam.frustumCulled = false; this.beam.renderOrder = 2.9;
   }

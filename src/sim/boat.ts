@@ -87,7 +87,7 @@ export class Boat {
     const stern = this.toWorld([0, d.bottomY, d.length / 2]);
     this.propWet = waterHeight(waves, stern[0], stern[2], t, sea) > stern[1] + 0.02;
     if (this.engine && !this.capsized) {
-      const th = d.thrust * mods.thrust * this.throttle * (this.propWet ? 1 : 0.1) * (this.throttle < 0 ? 0.5 : 1);
+      const th = d.thrust * mods.thrust * this.throttle * (this.propWet ? 1 : 0.1);
       f = add(f, qrot(this.q, [0, 0, -th])); f[1] = Math.max(f[1], -m * G * 3);
     }
     const flow = -vl[2] * 0.75 + (this.engine && this.propWet ? this.throttle * 1.6 : 0);
@@ -99,7 +99,11 @@ export class Boat {
     tq[0] -= this.w[0] * I[0] * 1.1; tq[2] -= this.w[2] * I[2] * 1.3;
 
     if (mods.stiff && !this.capsized) tq[2] -= (qrot(this.q, [1, 0, 0])[1] * 2.2 + this.w[2] * 1.4) * I[2] * mods.stiff;
-    if (this.steady > 0 && !this.capsized) { this.steady -= dt; tq[2] -= (qrot(this.q, [1, 0, 0])[1] * 7 + this.w[2] * 3) * I[2] * Math.min(1, this.steady / 2); } // rolig mens folk klatrer om bord igjen
+    // Baug og hekk kan grave seg ned, men aldri stupe: oppdriften er mettet der nede og løfter ikke selv
+    if (!this.capsized) { const z = qrot(this.q, [0, 0, 1])[1], k = clamp((Math.abs(z) - 0.24) / 0.2, 0, 1); if (k > 0) tq[0] += (z * 11 - this.w[0] * 4) * I[0] * k; }
+    // Vippepunktet er seigt: fra 24 grader siger den over i stedet for å smelle rundt, så noen rekker å løpe til andre siden
+    if (!this.capsized) { const r = qrot(this.q, [1, 0, 0])[1], k = clamp((Math.abs(r) - 0.4) / 0.16, 0, 1) * clamp(1.6 - this.tipT / 3, 0, 1); this.tipT = Math.abs(r) > 0.45 ? this.tipT + dt : Math.max(0, this.tipT - dt * 2); if (k > 0) { if (r * this.w[2] > 0) tq[2] -= this.w[2] * I[2] * 11 * k; tq[2] -= Math.sign(r) * Math.min(Math.abs(r), 0.8) * I[2] * 2.4 * k; } }
+    if (this.steady > 0 && !this.capsized) { this.steady -= dt; tq[2] -= (qrot(this.q, [1, 0, 0])[1] * 7 + this.w[2] * 3) * I[2] * Math.min(1, this.steady / 2); tq[0] += (qrot(this.q, [0, 0, 1])[1] * 7 - this.w[0] * 3) * I[0] * Math.min(1, this.steady / 2); } // rolig mens folk klatrer om bord igjen
     if (this.capsized) {
       // Hviler med kjølen i været til noen drar den rundt
       const r = qrot(this.q, [1, 0, 0]), tilt = Math.atan2(r[1], -up[1]);
@@ -120,6 +124,7 @@ export class Boat {
         const wp = this.toWorld(r), over = waterHeight(waves, wp[0], wp[2], t, sea) - wp[1];
         if (over > 0) this.inflow += Math.min(over, 0.5) * per;
       }
+      this.inflow = Math.min(this.inflow, this.kind === 'jolle' ? 62 : 330); // en neddykket ripe skal gi panikk, ikke slutt på to sekunder
       this.inflow += (1 - this.hull) * (this.kind === 'jolle' ? 7 : 42);
       this.waterKg = Math.max(0, this.waterKg + (this.inflow - mods.bail) * dt);
     }
@@ -134,7 +139,7 @@ export class Boat {
       if (this.righting === 0) { this.capsized = false; this.overT = 0; this.waterKg = d.capacity * 0.14; this.steady = 9; }
     }
   }
-  steady = 0;
+  steady = 0; private tipT = 0;
   capsize() { this.capsized = true; this.steady = 0; this.engine = false; this.throttle = 0; this.waterKg = 0; }
   right() { if (this.capsized && this.righting <= 0) this.righting = 1.5; }
   /** Full kvaternion for et objekt med yaw om bord. */

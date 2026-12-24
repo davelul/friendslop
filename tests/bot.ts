@@ -6,7 +6,7 @@ import { dist, wrapAngle, type Vec3 } from '../src/sim/math';
 
 /** En robot som eier sin egen kropp, akkurat som en ekte klient. */
 export class Bot {
-  b: Body; warp = 0; n = 0; tool: Tool = 'stang'; use = false; thr = 0; rud = 0; ctl = { x: 0, z: 0, jump: false, run: false, lock: false }; hold = 0; think = 0;
+  b: Body; warp = 0; n = 0; tool: Tool = 'stang'; use = false; thr = 0; rud = 0; ctl = { x: 0, z: 0, jump: false, run: false, lock: false }; hold = 0; think = 0; tilt = 0;
   constructor(public w: World, public id: number) { this.b = newBody([0, 0, 0]); w.join(id, { name: 'Bot' + id, hat: 'ingen' }, 'k' + id); }
   order(o: Order) { if (o.mode) this.b.mode = o.mode; if (o.p) this.b.p = [...o.p] as Vec3; if (o.yaw !== undefined) this.b.yaw = o.yaw; if (o.push) { this.b.v = o.p ? [...o.push] as Vec3 : [this.b.v[0] + o.push[0], this.b.v[1] + o.push[1], this.b.v[2] + o.push[2]]; if (o.push[1] > 0.5) this.b.ground = false; } if (o.down !== undefined) this.b.down = o.down; this.warp = o.warp; }
   step(others: Vec3[]) {
@@ -23,14 +23,17 @@ export class Bot {
     if (this.b.mode === 'uti') { this.use = false; const d = [b.p[0] - this.b.p[0], b.p[2] - this.b.p[2]]; this.b.yaw = Math.atan2(-d[0]!, -d[1]!); this.ctl.z = -1; if (w.n % 20 === 0) w.cmd(this.id, { k: b.capsized ? 'right' : 'climb' }); return; }
     this.ctl.z = 0; const captain = this.id === 0, spot = w.spots[0]!, goal: Vec3 = goHome ? [0, 0, 0] : spot.p, far = Math.hypot(b.p[0] - goal[0], b.p[2] - goal[2]);
     if (goHome && captain && w.canDock) { w.cmd(0, { k: 'dock' }); return; }
-    if (captain && far > (goHome ? 9 : 15) && b.fill < 0.35) {
+    const near = far <= (goHome ? 9 : 15); if (captain && ((!near && b.fill < 0.35) || (w.gear !== 0 && b.engine))) {
       this.use = false; const st = b.def.stations[0]!; const t: Vec3 = [st.pos[0], this.b.p[1], b.kind === 'jolle' ? 1.2 : st.pos[2] + 0.4];
       if (dist(this.b.p, t) > 0.3) { this.walk(t); return; }
       if (!b.engine) { if (w.n % 40 === 0) w.cmd(0, { k: 'motor' }); return; } if (!me.helm) { w.cmd(0, { k: 'helm', on: true }); return; }
-      const want = Math.atan2(-(goal[0] - b.p[0]), -(goal[2] - b.p[2])), e = wrapAngle(want - b.heading); this.rud = Math.max(-1, Math.min(1, -e * 1.5)); this.thr = far < 25 ? 0.45 : 1; return;
+      const want = Math.atan2(-(goal[0] - b.p[0]), -(goal[2] - b.p[2])), e = wrapAngle(want - b.heading); this.rud = Math.max(-1, Math.min(1, -e * 1.5)); const g = near || b.fill >= 0.35 ? 0 : far < 25 ? 1 : 3; this.thr = w.n % 12 < 6 ? Math.sign(g - w.gear) : 0; return;
     }
+    if (me.helm && w.gear !== 0) { this.thr = w.n % 12 < 6 ? -Math.sign(w.gear) : 0; return; }
     if (me.helm) { w.cmd(this.id, { k: 'helm', on: false }); this.thr = 0; }
-    if (b.fill > 0.1) { this.tool = 'oese'; this.use = false; if (w.n % 26 === 0) w.cmd(this.id, { k: 'swing' }); return; }
+    // Som et menneske med øyne: når båten sier over, løper man til den høye sida, litt etter hverandre
+    this.tilt = Math.abs(b.heel) > 0.42 ? this.tilt + DT : 0; if (this.tilt > 0.5 + this.id * 0.15 && Math.abs(this.b.p[0] + Math.sign(b.heel) * 0.7) > 0.3) { this.walk([-Math.sign(b.heel) * 0.7, 0, this.b.p[2]]); this.use = false; return; }
+    if (b.fill > 0.1 && (me.line?.s !== 'kamp' || b.fill > 0.35)) { this.tool = 'oese'; this.use = false; if (w.n % 26 === 0) w.cmd(this.id, { k: 'swing' }); return; }
     const alive = w.items.find((i) => i.alive && i.by < 0 && i.frame === 'b'); const mine = w.items.find((i) => i.kind === 'mine');
     if (mine && this.id === 0) { if (me.carry === mine.id) { this.b.yaw = Math.PI / 2; this.b.pitch = 0.4; this.send(); w.cmd(0, { k: 'throw' }); } else { this.walk(mine.p); if (w.n % 10 === 0) w.cmd(0, { k: 'pick', item: mine.id }); } return; }
     if (w.draug?.frame === 'b' && w.draug.reveal === 1) { this.tool = 'klubbe'; this.use = false; this.look(w.draug.p); if (w.n % 26 === 0) w.cmd(this.id, { k: 'swing' }); return; }

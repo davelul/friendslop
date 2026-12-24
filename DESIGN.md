@@ -30,3 +30,21 @@ Etter seier kan man fortsette på overtid i det uendelige.
 
 ## Kvote
 Mannskapet telles ved avgang og låses for turen. Inkassoen legger på 40 % av det som er spart, med tak.
+
+## Fra krok til kasse (versjon 2)
+
+Fangsten går gjennom fem ledd, og hvert ledd kan gå galt på sin egen måte: kamp, klubb, sløy, bær, is.
+
+- **Kamp:** Alt går gjennom sveivefarten `rv`, så ingenting hopper. Fisken løper til en side i rykket. Legger man stanga mot, slites den ut og snøret får fred. Tilstandene `inn` (løftes over ripa) og `hjem` (tomt snøre) binder sammen resten.
+- **Klubb:** 1 til 5 slag etter vekt. Treff i lufta teller dobbelt og øker verdien. Drapsslaget sender fisken i blikkretningen, rett i hylla om man sikter. Fire slag på en død fisk gir pudding: 65 % verdi, men tre deler plass.
+- **Sløying:** `sim/sloy.ts`. Kniven eies av den som holder den. Krengning, motor, støt og folk i nærheten dytter. Karakteren ganger prisen med 0,8 til 1,8. Innvollene lokker fisk hvis de går på sjøen.
+- **Is:** Fisk på dekk mister inntil halve verdien. Levende fisk i hylla rømmer og tar med seg de døde. Hylla sendes som `kjol` i GameState.
+- **Gir:** `World.gear` står når roret slippes. Er ingen på dekk, stopper motoren.
+
+## Når det går galt
+
+Første gang kvoten ryker, tar inkassoen kassa, halve mangelen blir gjeld, og Inkasso (`sim/inkasso.ts`) blir med i samme farvann en gang til. Han veier 95 kilo, beslaglegger den dyreste fisken og kan slås på sjøen for 40 kr. Halve verdien av det han tar, går av gjelda. Ryker kvoten igjen, er det slutt.
+
+## Langt ute
+
+`sim/dypet.ts`. Fra 185 til 330 meter fra havna stiger `dyp` fra 0 til 1: tåke, bedre fisk, 35 % bedre pris. Én ting om gangen kommer: blekksprutarmer (klubb), falsk kai (gass, avledning eller kiling), hval (tre tut), sjøorm (mat den) og en telefon (svar).
