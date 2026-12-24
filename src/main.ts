@@ -5,7 +5,7 @@ import { clientKey, loadMeta, saveMeta } from './client/save';
 import { HostSession, JoinSession, type Session } from './client/session';
 import { Stage } from './client/stage';
 import { GameAudio } from './audio/audio';
-import { FISH_IDS } from './sim/content';
+import { FISH, FISH_IDS } from './sim/content';
 import { qheading, wrapAngle } from './sim/math';
 import type { GameEvent, Snapshot, Tool } from './sim/types';
 import { World } from './sim/world';
@@ -95,5 +95,5 @@ function step(dt: number) {
 }
 const backdropState = backdrop.state(); go('meny');
 const hash = cleanCode(location.hash.slice(1)); if (hash.length === 5) { ui.screen('meny', { text: hash }); }
-if (test) Object.assign(window, { sh: { get session() { return session; }, get lp() { return lp; }, stage, ui, keys, step, meta, FISH_IDS, join, primary, get acts() { return acts; }, get snap() { return lastSnap; } } });
+if (test) Object.assign(window, { sh: { get session() { return session; }, get lp() { return lp; }, stage, ui, keys, step, meta, FISH, FISH_IDS, join, primary, get acts() { return acts; }, get snap() { return lastSnap; } } });
 requestAnimationFrame(loop);
