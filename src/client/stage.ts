@@ -27,6 +27,16 @@ class LineView {
   }
 }
 
+/** Rattet på sjarken står bak styrhuset. Rormannen ser over taket fra en barkrakk. */
+const STOOL = 1.45;
+function makeStool() {
+  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x8a4f2a, roughness: 0.8 }), red = new THREE.MeshStandardMaterial({ color: 0xc8342b, roughness: 0.5 });
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.09, 20), red); seat.position.y = STOOL - 0.045; g.add(seat);
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.78, l = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, STOOL, 8), wood); l.position.set(Math.cos(a) * 0.2, STOOL / 2, Math.sin(a) * 0.2); l.rotation.set(Math.sin(a) * -0.08, 0, Math.cos(a) * 0.08); g.add(l); }
+  for (const y of [0.45, 0.9]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.014, 6, 20), wood); r.rotation.x = Math.PI / 2; r.position.y = y; g.add(r); }
+  g.traverse((o) => { o.castShadow = o.receiveShadow = true; }); g.visible = false; return g;
+}
+
 /** Setter sammen scenen fra et øyeblikksbilde. Eier ingen regler. */
 export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(72, 1, 0.06, 6000); env: Environment; hands: HandsModel; waves: Wave[]; waveSeed: number;
@@ -34,7 +44,7 @@ export class Stage {
   private spots = new Map<number, ReturnType<typeof models.makeSpotMarker>>(); private harbor: ReturnType<typeof models.makeHarbor> | null = null; private harborReg = -1; private draug: DraugModel | null = null; private draugLook = ''; private t = 0; private handFish: THREE.Group; private lastBoat: Vec3 = [0, 0, 0]; boatV: Vec3 = [0, 0, 0]; private lastT = 0; private kick = 0; eyeW: Vec3 = [0, 2, 0]; look: Vec3 = [0, 0, -1]; private menuA = 0;
   constructor(canvas: HTMLCanvasElement, seed: number, public quality: Quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); this.waveSeed = seed; this.waves = makeWaves(seed);
-    this.camera.rotation.order = 'YXZ'; this.env = new Environment(this.renderer, this.scene, this.camera, seed, quality); this.hands = models.makeHands(); this.handFish = new THREE.Group(); this.hands.scene.add(this.handFish); this.resize();
+    this.camera.rotation.order = 'YXZ'; this.env = new Environment(this.renderer, this.scene, this.camera, seed, quality); this.hands = models.makeHands(); this.scene.add(this.stool); this.handFish = new THREE.Group(); this.hands.scene.add(this.handFish); this.resize();
   }
   resize() { const w = window.innerWidth, h = window.innerHeight; this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.quality === 'hoy' ? 1.75 : this.quality === 'middels' ? 1.25 : 0.8)); this.renderer.setSize(w, h, false); for (const c of [this.camera, this.hands.camera]) { c.aspect = w / h; c.updateProjectionMatrix(); } this.env.resize(w, h); }
   setQuality(q: Quality) { this.quality = q; this.env.setQuality(q); this.resize(); }
@@ -49,19 +59,19 @@ export class Stage {
     this.boat.group.position.set(...b.p); this.boat.group.quaternion.set(...b.q); this.boat.update(b, dt, this.t, Math.max(night, s.storm * 0.7), g.upgrades); this.harbor!.update(dt, this.t, night);
 
     // Folk
-    const seen = new Set<Pid>();
+    const seen = new Set<Pid>(); this.stool.visible = false;
     for (const p of s.pl) {
-      const inf = g.players.find((x) => x.id === p.id); if (!inf) continue; seen.add(p.id); let v = this.players.get(p.id); if (!v) { v = { m: models.makePlayer(), gull: models.makeGull(), look: '' }; this.players.set(p.id, v); this.scene.add(v.m.group, v.gull.group); }
+      const inf = g.players.find((x) => x.id === p.id); if (!inf) continue; seen.add(p.id); let v = this.players.get(p.id); if (!v) { v = { m: models.makePlayer(), gull: models.makeGull(), look: '' }; v.m.group.scale.setScalar(0.9); this.players.set(p.id, v); this.scene.add(v.m.group, v.gull.group); }
       const lk = `${inf.color}|${inf.hat}|${inf.name}`; if (lk !== v.look) { v.look = lk; v.m.setLook(inf.color, inf.hat, inf.name); }
       const dead = p.mode === 'maake', mine = p.id === me; v.gull.group.visible = dead && !mine; v.m.group.visible = !dead && !(mine && this.firstPerson);
       if (dead) { v.gull.group.position.set(...p.p); v.gull.group.rotation.set(0, p.yaw, 0); v.gull.update(dt, this.t, p.speed); }
-      else { this.pose(v.m.group, p.mode === 'dekk', p.p, p.yaw, s); if (v.m.group.visible) v.m.update(p, dt, this.t); }
+      else { const up = p.helm && g.boat === 'sjark'; if (up) { this.stool.visible = true; this.pose(this.stool, true, p.p, p.yaw, s); } this.pose(v.m.group, p.mode === 'dekk', up ? add(p.p, [0, STOOL, 0]) : p.p, p.yaw, s); if (v.m.group.visible) v.m.update(p, dt, this.t); }
     }
     for (const [id, v] of this.players) if (!seen.has(id)) { this.scene.remove(v.m.group, v.gull.group); this.players.delete(id); }
 
     // Draugen låner ansiktet til noen
     if (s.dr) {
-      const c = g.players.find((x) => x.id === s.dr!.copy) ?? g.players[0]; if (!this.draug) { this.draug = models.makeDraug(); this.scene.add(this.draug.group); } this.draug.group.visible = true;
+      const c = g.players.find((x) => x.id === s.dr!.copy) ?? g.players[0]; if (!this.draug) { this.draug = models.makeDraug(); this.draug.group.scale.setScalar(0.9); this.scene.add(this.draug.group); } this.draug.group.visible = true;
       if (c) { const lk = `${c.color}|${c.hat}|${c.name}`; if (lk !== this.draugLook) { this.draugLook = lk; this.draug.setLook(c.color, c.hat, c.name); } } this.pose(this.draug.group, s.dr.frame === 'b', s.dr.p, s.dr.yaw, s); this.draug.setReveal(s.dr.reveal);
       this.draug.update({ id: -1, mode: s.dr.frame === 'b' ? 'dekk' : 'uti', p: s.dr.p, yaw: s.dr.yaw, pitch: 0, tool: 'stang', carry: 0, helm: false, swing: 0, down: 0, hp: 100, air: 1, speed: s.dr.reveal >= 1 ? 1.8 : 0.9 }, dt, this.t);
     } else if (this.draug) this.draug.group.visible = false;
@@ -76,7 +86,7 @@ export class Stage {
     for (const [id, v] of this.items) if (!live.has(id)) { v.group.parent?.remove(v.group); this.items.delete(id); }
 
     // Fiskefelt
-    const sp = new Set<number>(); for (const x of g.spots) { sp.add(x.id); let v = this.spots.get(x.id); if (!v) { v = models.makeSpotMarker(x.kind); this.spots.set(x.id, v); this.scene.add(v.group); } v.group.position.set(x.p[0], this.water(x.p[0], x.p[2], s) * 0.6, x.p[2]); v.update(dt, this.t); }
+    const sp = new Set<number>(); for (const x of g.spots) { sp.add(x.id); let v = this.spots.get(x.id); if (!v) { v = models.makeSpotMarker(x.kind); this.spots.set(x.id, v); this.scene.add(v.group); } v.group.position.set(x.p[0], this.water(x.p[0], x.p[2], s) * 0.6, x.p[2]); const d = Math.hypot(x.p[0] - this.eyeW[0], x.p[2] - this.eyeW[2]); v.group.visible = d > 27; if (v.group.visible) { v.group.scale.setScalar(Math.min(1, (d - 26) / 12)); v.update(dt, this.t); } }
     for (const [id, v] of this.spots) if (!sp.has(id)) { this.scene.remove(v.group); this.spots.delete(id); }
     return night;
   }
@@ -90,14 +100,14 @@ export class Stage {
     if (g.parent !== this.scene) this.scene.add(g); Q.setFromEuler(E.set(0, i.yaw, i.roll));
     if (i.frame === 'b') { g.position.set(...toWorld({ p: s.boat.p, q: s.boat.q, capsized: false, def: BOATS.jolle }, i.p)); g.quaternion.set(...s.boat.q).multiply(Q); } else { g.position.set(...i.p); g.quaternion.copy(Q); }
   }
-  firstPerson = false;
+  firstPerson = false; private stool = makeStool(); private rise = 0;
 
   /** tilt: hvor mye kameraet følger krengningen */
   frame(s: Snapshot, g: GameState, me: Pid, lp: LocalPlayer | null, dt: number, tilt: number) {
     this.t += dt; const playing = g.phase === 'dag' || g.phase === 'kveld' || g.phase === 'natt'; this.firstPerson = playing && !!lp; const night = this.sync(s, g, me, dt), cam = this.camera, mp = s.pl.find((p) => p.id === me);
     if (this.firstPerson && lp) {
       const b = lp.body, e = lp.eye; this.kick += ((b.down > 0.15 ? 1 : 0) - this.kick) * Math.min(1, dt * 9);
-      if (b.mode === 'dekk') { const w = toWorld(lp.place(s, g), b.p), h = qheading(s.boat.q), q = qnlerp(qyaw(h), s.boat.q, tilt); this.eyeW = add(w, qrot(s.boat.q, e)); cam.quaternion.set(...qmul(q, qyaw(b.yaw))); }
+      if (b.mode === 'dekk') { const w = toWorld(lp.place(s, g), b.p), h = qheading(s.boat.q), q = qnlerp(qyaw(h), s.boat.q, tilt); this.rise += ((mp?.helm && g.boat === 'sjark' ? STOOL : 0) - this.rise) * Math.min(1, dt * 6); this.eyeW = add(w, qrot(s.boat.q, add(e, [0, this.rise, 0]))); cam.quaternion.set(...qmul(q, qyaw(b.yaw))); }
       else { const lift = b.mode === 'uti' ? e : ([0, 0.15, 0] as Vec3); this.eyeW = add(b.p, lift); if (b.mode === 'uti') this.eyeW[1] = Math.max(this.eyeW[1], this.water(this.eyeW[0], this.eyeW[2], s) + (g.upgrades.blyhyre ? -0.4 : 0.22)); cam.quaternion.set(...qyaw(b.yaw)); }
       cam.quaternion.multiply(Q.setFromEuler(E.set(b.pitch, 0, 0))); const sh = lp.shake * lp.shake; if (sh > 0.001 || this.kick > 0.01) cam.quaternion.multiply(Q.setFromEuler(E.set(Math.sin(this.t * 47) * 0.05 * sh, Math.cos(this.t * 39) * 0.05 * sh, this.kick * 0.9 + Math.sin(this.t * 31) * 0.07 * sh)));
       cam.position.set(...this.eyeW); if (cam.fov !== 74) { cam.fov = 74; cam.updateProjectionMatrix(); }

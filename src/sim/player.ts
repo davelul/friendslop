@@ -63,7 +63,7 @@ export function stepBody(b: Body, c: Ctl, boat: Place, others: Vec3[], m: MoveMo
     b.p = [b.p[0] + b.v[0] * dt, b.p[1] + b.v[1] * dt, b.p[2] + b.v[2] * dt];
     for (const o of others) {
       const dx = b.p[0] - o[0], dz = b.p[2] - o[2], d = Math.hypot(dx, dz);
-      if (d < 0.42 && d > 1e-3 && Math.abs(b.p[1] - o[1]) < 1) { const s = Math.min(0.42 - d, 1.2 * dt); b.p[0] += (dx / d) * s; b.p[2] += (dz / d) * s; }
+      if (d < 0.5 && d > 1e-3 && Math.abs(b.p[1] - o[1]) < 1) { const s = Math.min(0.5 - d, 1.2 * dt); b.p[0] += (dx / d) * s; b.p[2] += (dz / d) * s; }
     }
     pushOutBoxes(def, b.p, RADIUS);
     // Ripa holder deg inne til du hopper, blir dyttet eller båten krenger nok

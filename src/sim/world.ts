@@ -486,6 +486,7 @@ export class World {
     this.boat.reset([0, 0, 0], 0); this.spots = []; const n = 5; for (let i = 0; i < n; i++) this.addSpot(i);
     for (const p of this.players.values()) { p.line = null; p.carry = 0; p.helm = false; this.place(p); this.giveMission(p); }
     this.draugT = this.mystery === 'draug' ? 30 : 1e9; this.setPhase('dag', DAY);
+    if (this.leg === 1) this.toast('Rykk i gang motoren, ta roret og kjør mot måkene', 'bra');
     if (this.mystery) this.toast({ gull: 'Mysteriet: Alt her nede er av gull', draug: 'Mysteriet: Noen står bak deg', miner: 'Mysteriet: Noen har ryddet opp i minene. Her.' }[this.mystery], 'rar');
   }
   private addSpot(i: number) {

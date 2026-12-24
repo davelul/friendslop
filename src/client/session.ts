@@ -27,7 +27,7 @@ export class HostSession implements Session {
       this.acc -= DT; w.step(DT); this.prev = this.cur; this.cur = structuredClone(w.snapshot());
       for (const o of w.takeOrders()) if (o.pid === 0) this.orders.push(o.o); else this.net?.send(o.pid, { m: 'o', o: o.o });
       for (const o of w.missionOut) if (o.pid === 0) this.mission = o.m; else this.net?.send(o.pid, { m: 'oppdrag', o: o.m }); w.missionOut = [];
-      const ev = w.takeEvents(); if (ev.length) { this.events.push(...ev); if (this.events.length > 200) this.events.splice(0, 100); this.net?.all({ m: 'e', e: ev }); }
+      const ev = w.takeEvents(); if (ev.some((e) => e.k === 'phase')) { w.dirty = false; this.g = w.state(); this.net?.all({ m: 'g', g: this.g }); } if (ev.length) { this.events.push(...ev); if (this.events.length > 200) this.events.splice(0, 100); this.net?.all({ m: 'e', e: ev }); }
       this.stateT -= DT; if ((w.dirty && this.stateT <= 0) || this.stateT < -2) { w.dirty = false; this.stateT = 0.1; this.g = w.state(); this.net?.all({ m: 'g', g: this.g }); }
       if (w.n % 3 === 0) this.net?.all({ m: 's', s: this.cur }, true);
     }
@@ -44,7 +44,7 @@ export class JoinSession implements Session {
     if (m.m === 'hei') this.me = m.pid; else if (m.m === 's') { this.view.push(m.s, performance.now() / 1000); } else if (m.m === 'g') { if (!this.g || m.g.v > this.g.v) this.g = m.g; }
     else if (m.m === 'e') { this.events.push(...m.e); if (this.events.length > 200) this.events.splice(0, 100); } else if (m.m === 'o') this.orders.push(m.o); else if (m.m === 'oppdrag') this.mission = m.o;
   }
-  frame(dt: number) { if (!this.view.ready) return null; const s = this.view.sample(dt); this.ping = Math.round((this.view.latest.t - s.t) * 1000); return s; }
+  frame(dt: number) { if (!this.view.ready) return null; const s = this.view.sample(dt); this.ping = Math.max(0, Math.round((this.view.latest.t - s.t) * 1000) - 140); return s; }
   input(i: PlayerInput) { this.net.send({ m: 'i', i }, true); }
   cmd(c: Cmd) { this.net.send({ m: 'c', c }); }
   close() { this.net.close(); }

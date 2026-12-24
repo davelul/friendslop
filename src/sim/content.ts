@@ -67,9 +67,9 @@ export const UPGRADE_IDS = Object.keys(UPGRADES) as UpgradeId[];
 
 export interface RegionDef { name: string; sub: string; quota: number; sea: [number, number]; night: number }
 export const REGIONS: RegionDef[] = [
-  { name: 'Skvulpefjorden', sub: 'Trygt. Nesten.', quota: 350, sea: [0.32, 0.5], night: 0.85 },
-  { name: 'Grådighetsbanken', sub: 'Mer fisk, mindre vett', quota: 1100, sea: [0.55, 0.8], night: 1.2 },
-  { name: 'Siste hal', sub: 'Herfra er det bare nedover', quota: 2600, sea: [0.75, 1.0], night: 1.5 },
+  { name: 'Skvulpefjorden', sub: 'Trygt. Nesten.', quota: 350, sea: [0.45, 0.65], night: 0.9 },
+  { name: 'Grådighetsbanken', sub: 'Mer fisk, mindre vett', quota: 1100, sea: [0.65, 0.88], night: 1.2 },
+  { name: 'Siste hal', sub: 'Herfra er det bare nedover', quota: 2600, sea: [0.85, 1.08], night: 1.42 },
 ];
 
 export type RouteId = 'fiskefelt' | 'vrak' | 'storm' | 'mysterium';
