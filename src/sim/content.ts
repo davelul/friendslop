@@ -20,8 +20,8 @@ export const FISH: Record<FishId, FishDef> = {
   uer: { id: 'uer', name: 'Uer', rarity: 1, kg: [1.5, 6], price: 42, fight: 0.35, regions: [0, 1, 2], night: 1.4, blurb: 'Øynene har sett ting på 400 meter.', shape: { len: 0.55, h: 0.38, w: 0.22, color: '#f0512d', belly: '#ffc3a0', accent: '#a82210' } },
   steinbit: { id: 'steinbit', name: 'Steinbit', rarity: 1, kg: [5, 16], price: 21, fight: 0.6, regions: [0, 1, 2], night: 1.3, bites: true, blurb: 'Biter først, spør aldri.', shape: { len: 1.05, h: 0.2, w: 0.19, color: '#5d6d84', belly: '#a9b4bf', accent: '#28323f' } },
   breiflabb: { id: 'breiflabb', name: 'Breiflabb', rarity: 1, kg: [8, 28], price: 19, fight: 0.45, regions: [1, 2], night: 1.8, bites: true, blurb: 'En munn med hobbyer.', shape: { len: 0.95, h: 0.32, w: 0.75, color: '#6b4a32', belly: '#e9d7bd', accent: '#38240f' } },
-  laks: { id: 'laks', name: 'Laks på rømmen', rarity: 2, kg: [6, 18], price: 52, fight: 0.75, regions: [0, 1], night: 1, blurb: 'Etterlyst. Har venner i Chile.', shape: { len: 0.95, h: 0.27, w: 0.18, color: '#7f8fa6', belly: '#ffd9cc', accent: '#ff7a59' } },
-  kveite: { id: 'kveite', name: 'Kveite', rarity: 2, kg: [35, 110], price: 15, fight: 0.8, regions: [0, 1, 2], night: 1.1, blurb: 'Et dørblad med meninger.', shape: { len: 1.6, h: 0.1, w: 0.6, color: '#5a5a3c', belly: '#f7f4ea', accent: '#33331f' } },
+  laks: { id: 'laks', name: 'Laks på rømmen', rarity: 2, kg: [6, 18], price: 40, fight: 0.75, regions: [0, 1], night: 1, blurb: 'Etterlyst. Har venner i Chile.', shape: { len: 0.95, h: 0.27, w: 0.18, color: '#7f8fa6', belly: '#ffd9cc', accent: '#ff7a59' } },
+  kveite: { id: 'kveite', name: 'Kveite', rarity: 2, kg: [35, 110], price: 11, fight: 0.8, regions: [0, 1, 2], night: 1.1, blurb: 'Et dørblad med meninger.', shape: { len: 1.6, h: 0.1, w: 0.6, color: '#5a5a3c', belly: '#f7f4ea', accent: '#33331f' } },
   blobfisk: { id: 'blobfisk', name: 'Blobfisk', rarity: 2, kg: [4, 14], price: 78, fight: 0.05, regions: [1, 2], night: 2.2, blurb: 'Mandag morgen i fiskeform.', shape: { len: 0.6, h: 0.65, w: 0.7, color: '#f2a6b0', belly: '#ffd3d8', accent: '#c4667a' } },
   manefisk: { id: 'manefisk', name: 'Månefisk', rarity: 3, kg: [70, 180], price: 21, fight: 0.6, regions: [1, 2], night: 2.5, blurb: 'Halv fisk. Hel pris.', shape: { len: 1.35, h: 0.95, w: 0.22, color: '#aebfd0', belly: '#e9f0f7', accent: '#6d7f95' } },
   hakjerring: { id: 'hakjerring', name: 'Håkjerring', rarity: 3, kg: [120, 260], price: 17, fight: 1, regions: [2], night: 3, bites: true, blurb: '400 år gammel og fortsatt sint.', shape: { len: 2.4, h: 0.25, w: 0.24, color: '#4f5557', belly: '#8d9695', accent: '#232829' } },
@@ -61,7 +61,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   flytekork: { id: 'flytekork', name: 'Badering rundt båten', good: 'Båten flyter høyere og velter senere', bad: 'Ser helt idiotisk ut', rarity: 0, icon: '🛟', max: 2 },
   naboensmotor: { id: 'naboensmotor', name: 'Naboens motor', good: '60 % mer motorkraft, starter lettere', bad: 'Bråker. Det som bor her nede hører det', rarity: 0, icon: '🛥️', max: 2 },
   lensepumpe: { id: 'lensepumpe', name: 'Lensepumpe', good: 'Pumper ut vann av seg selv', bad: 'Suger av og til med seg en sild', rarity: 0, icon: '🚿', max: 2 },
-  gullagn: { id: 'gullagn', name: 'Radioaktivt agn', good: 'Tre ganger så mange mutasjoner', bad: 'Også de eksplosive', rarity: 2, icon: '☢️', max: 3 },
+  gullagn: { id: 'gullagn', name: 'Radioaktivt agn', good: 'Mer enn dobbelt så mange mutasjoner', bad: 'Også de eksplosive', rarity: 2, icon: '☢️', max: 3 },
   maneskinn: { id: 'maneskinn', name: 'Måneskinnsavtale', good: 'Nattfisk selges for enda mer', bad: 'Draugen kommer tidligere', rarity: 2, icon: '🌙', max: 2 },
   gummiklubbe: { id: 'gummiklubbe', name: 'Gummiklubbe', good: 'Hvert slag teller dobbelt', bad: 'Fisken spretter som en ball', rarity: 0, icon: '🏏', max: 2 },
   gullklubbe: { id: 'gullklubbe', name: 'Klubbe av gull', good: 'Treff i lufta gir dobbelt så mye ekstra verdi', bad: 'Bommer du, går du rundt', rarity: 1, icon: '🏆', max: 2 },
@@ -77,9 +77,9 @@ export const UPGRADE_IDS = Object.keys(UPGRADES) as UpgradeId[];
 
 export interface RegionDef { name: string; sub: string; quota: number; sea: [number, number]; night: number }
 export const REGIONS: RegionDef[] = [
-  { name: 'Skvulpefjorden', sub: 'Trygt. Nesten.', quota: 350, sea: [0.45, 0.65], night: 0.9 },
-  { name: 'Grådighetsbanken', sub: 'Mer fisk, mindre vett', quota: 1100, sea: [0.65, 0.88], night: 1.2 },
-  { name: 'Siste hal', sub: 'Herfra er det bare nedover', quota: 2600, sea: [0.85, 1.08], night: 1.42 },
+  { name: 'Skvulpefjorden', sub: 'Trygt. Nesten.', quota: 600, sea: [0.45, 0.65], night: 0.9 },
+  { name: 'Grådighetsbanken', sub: 'Mer fisk, mindre vett', quota: 1000, sea: [0.65, 0.88], night: 1.2 },
+  { name: 'Siste hal', sub: 'Herfra er det bare nedover', quota: 2200, sea: [0.85, 1.08], night: 1.42 },
 ];
 
 export type RouteId = 'fiskefelt' | 'vrak' | 'storm' | 'mysterium';

@@ -46,6 +46,7 @@ const c = new THREE.Color();
 export function mistMood(m: Mood, k: number, u: ReturnType<typeof makeMistUniforms>, t: number, wx: number, wz: number) {
   const h = m.c.hor, l = h.r * 0.2126 + h.g * 0.7152 + h.b * 0.0722, C = u.uMistC.value, v = 0.0035; u.uMist.value.set(k, 0.030 * k ** 1.7, 0.13 * k, 0);
   C.setRGB(0.70 - 0.16 * m.night, 1 - 0.05 * m.night, 0.90 + 0.22 * m.night).multiplyScalar(l * (0.34 + 0.10 * m.night)).lerp(h, 0.04 + 0.86 * (1 - m.night * 0.5) * (1 - Math.min(1, k / 0.55)) ** 2); // lys dis i kanten av dypet, så grågrønn dag og nesten svart natt
+  { const kv = Math.max(0, Math.min(1, (0.55 - m.c.sun.b) / 0.4)) * (1 - m.night); C.lerp(c.setRGB(h.r * 0.42 + 0.02, h.g * 0.55 + 0.03, h.b * 0.80 + 0.09), 0.62 * kv); }
   u.uMistG.value.copy(m.c.sun).lerp(c.setRGB(0.92, 1, 0.94), 0.72).multiplyScalar(m.night > 0.55 ? 0.05 * m.moonVis : 0.30 * m.sunVis * Math.min(1, l * 1.6));
   u.uMistW.value.set((t * wx * v) % 1, (t * wz * v) % 1, (t * wx * v * 2.3 + t * 0.0021) % 1, (t * wz * v * 2.3 - t * 0.0013) % 1).multiplyScalar(-1);
   if (k <= 0) return;

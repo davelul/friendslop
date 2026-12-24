@@ -16,11 +16,11 @@ export interface GutView {
 export interface GutWorld { heel: number; speed: number; engine: boolean; gear: number; bump: number /*0..1 støt fra bølger og folk*/; slick: number }
 export const N = 40;
 /** Streken er buet etter magen, litt forskjellig for hver fisk. */
-export const cutLine = (seed: number, x: number) => 0.34 * Math.sin(x * 3.1 + (seed % 7)) + 0.2 * Math.sin(x * 7.3 + (seed % 13) * 1.7) * Math.min(1, x * 4);
+export const cutLine = (seed: number, x: number) => 0.46 * Math.sin(x * 3.6 + (seed % 7)) + 0.26 * Math.sin(x * 7.3 + (seed % 13) * 1.7) * Math.min(1, x * 4);
 export const gutTime = (kg: number) => clamp(2 + Math.cbrt(kg) * 0.95, 2.6, 7);
 export interface Grade { min: number; k: number; name: string }
 export const GRADES: Grade[] = [
-  { min: 0.9, k: 1.8, name: 'Kirurgisk' }, { min: 0.72, k: 1.55, name: 'Pent arbeid' }, { min: 0.48, k: 1.3, name: 'Spiselig' }, { min: 0.24, k: 1.08, name: 'Tja' }, { min: -1, k: 0.8, name: 'Fiskefarse' },
+  { min: 0.9, k: 1.7, name: 'Kirurgisk' }, { min: 0.7, k: 1.45, name: 'Pent arbeid' }, { min: 0.46, k: 1.2, name: 'Spiselig' }, { min: 0.22, k: 1, name: 'Tja' }, { min: -1, k: 0.75, name: 'Fiskefarse' },
 ];
 export const grade = (q: number) => GRADES.find((g) => q >= g.min)!;
 
@@ -33,8 +33,9 @@ export class Knife {
     if (v.stage === 'dra') { v.press = damp(v.press, 0, 8, dt); v.pull = clamp(v.pull + Math.max(0, Math.hypot(mx, my) - 0.01) * 1.1 + (cut ? dt * 0.35 : 0) - dt * 0.12, 0, 1); if (v.pull >= 1) this.done = true; return; }
     // Alt som skjer i båten, havner i kniven
     const roll = (w.heel - this.lastHeel) / Math.max(dt, 1e-3); this.lastHeel = w.heel; this.jolt = Math.max(this.jolt * Math.exp(-5 * dt), w.bump);
-    const hum = w.engine ? 0.25 + 0.2 * Math.abs(w.gear) : 0, shove = clamp(roll * 0.9 + w.heel * 1.1 + this.jolt * Math.sin(this.t * 19) * 1.5 + hum * Math.sin(this.t * 31) * (0.4 + w.speed * 0.12), -2.2, 2.2);
-    v.shove = damp(v.shove, clamp(shove / 1.6, -1, 1), 10, dt); v.press = damp(v.press, cut && this.slipT <= 0 ? 1 : 0, cut ? 1.5 : 9, dt);
+    const hum = w.engine ? 0.25 + 0.2 * Math.abs(w.gear) : 0, uro = Math.min(0.75, w.speed * 0.13) + Math.min(0.9, Math.abs(roll) * 2.6 + Math.abs(w.heel) * 1.5), // fart og rulling: hånda går dit båten vil
+      vingle = Math.sin(this.t * 4.1 + v.seed) + 0.8 * Math.sin(this.t * 6.7 + v.seed * 2.3), shove = clamp(roll * 2.4 + w.heel * 1.6 + this.jolt * Math.sin(this.t * 19) * 3 + uro * vingle * 1.5 + hum * Math.sin(this.t * 31) * (0.6 + w.speed * 0.2), -5, 5);
+    v.shove = damp(v.shove, clamp(shove / 3, -1, 1), 10, dt); v.press = damp(v.press, cut && this.slipT <= 0 ? 1 : 0, cut ? 1.5 : 9, dt);
     this.vy += (shove * (2.4 + v.press * 2.6 + w.slick) - this.vy * 5) * dt; v.y = clamp(v.y + this.vy * dt + my * 0.9, -1.15, 1.15); v.x = Math.min(1, v.x + (v.press * (0.35 + 0.85 * v.press) * dt) / gutTime(v.kg) + (cut ? Math.max(0, mx) * 0.05 * v.press : 0));
     const e = Math.abs(v.y - cutLine(v.seed, v.x)); if (v.press > 0.08) { this.err += Math.max(0, e - 0.07) * v.press * dt; this.n += v.press * dt; }
     v.q = clamp(1 - (this.err / Math.max(0.35, this.n)) * 3.2 - v.slip * 0.12, 0, 1); for (let i = v.trail.length; i <= Math.floor(v.x * N); i++) v.trail.push(v.y);

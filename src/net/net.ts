@@ -6,7 +6,7 @@ const NOROOM = 'Fikk ikke kontakt med romtjenesten. Sjekk nettet og prøv igjen.
 const PREFIX = 'siste-hal-v1-', LETTERS = 'ABCDEFGHJKLMNPRSTUVXYZ';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => LETTERS[b % LETTERS.length]).join('');
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);
-interface Link { pid: Pid; peer: string; main: DataConnection | null; fast: DataConnection | null; rx: Unpacker; seen: number }
+interface Link { pid: Pid; key?: string; peer: string; main: DataConnection | null; fast: DataConnection | null; rx: Unpacker; seen: number }
 
 export interface HostHandlers { open(code: string): void; join(pid: Pid, profile: Profile, key: string): void; leave(pid: Pid): void; msg(pid: Pid, m: ClientMsg): void; error(text: string): void; full(): boolean }
 /** Verten: tar imot opptil tre venner. */
@@ -35,9 +35,10 @@ export class HostNet {
       if (m.m === 'hei') {
         if (l.pid >= 0) return;
         if (m.ver !== PROTOCOL) { this.raw(c, { m: 'nei', why: 'Dere har ulike versjoner av spillet. Last siden på nytt, begge to.' }); return; }
+        const key = String(m.key), gammel = [...this.links.values()].find((x) => x !== l && x.pid >= 0 && x.key === key && performance.now() - x.seen > 1500); if (gammel) this.drop(gammel.peer); // samme spiller kommer igjen før den gamle linja har dødd
         const used = new Set([...this.links.values()].map((x) => x.pid)), pid = [1, 2, 3].find((i) => !used.has(i));
         if (pid === undefined || this.h.full()) { this.raw(c, { m: 'nei', why: 'Båten er full. Det er plass til fire.' }); return; }
-        l.pid = pid; this.raw(c, { m: 'hei', pid, ver: PROTOCOL }); this.h.join(pid, { name: String(m.profile?.name ?? ''), hat: m.profile?.hat }, String(m.key));
+        l.pid = pid; l.key = key; this.raw(c, { m: 'hei', pid, ver: PROTOCOL }); this.h.join(pid, { name: String(m.profile?.name ?? ''), hat: m.profile?.hat }, key);
       } else if (l.pid >= 0) { try { this.h.msg(l.pid, m); } catch { /* en ødelagt melding skal ikke velte båten */ } }
     });
     c.on('close', () => { if (c.label !== 'fast') this.drop(c.peer); });

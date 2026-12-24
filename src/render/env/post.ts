@@ -33,9 +33,11 @@ vec3 tone(vec3 c){ // Khronos neutral med mykere skulder: fargene får beholde m
 void main(){
   vec2 uv=vUv; float drops=0.;
   if(uUnder>.01){ vec2 n=texture2D(uNoise,uv*vec2(.55*uAsp,.55)+vec2(uTime*.013,uTime*.031)).bb-.5; n.y=texture2D(uNoise,uv*.5+vec2(.4-uTime*.021,.1)).b-.5; vec2 k=smoothstep(0.,.08,uv)*smoothstep(1.,.92,uv); uv+=n*.030*uUnder*k.x*k.y; }
-  if(uWet>.01){ vec4 w=texture2D(uNoise,vec2(uv.x*uAsp*.9,uv.y*.42+uTime*.05)); float d=smoothstep(.62-uWet*.22,.80,w.b)*uWet; uv+=(w.rg-.35)*.05*d; drops=d; }
+  if(uWet>.01){ // noen få, runde dråper som siger. Bare inne i dem brytes bildet, og mykt mot kanten
+    vec2 g=vec2(uv.x*uAsp,uv.y+uTime*.018)*3.; for(int i=0;i<2;i++){ vec2 q=g*(1.+.9*float(i))+float(i)*5.3, id=floor(q); vec4 h=fract(sin(vec4(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9)),dot(id,vec2(83.7,201.1))))*43758.5453);
+      vec2 d=q-id-.5-(h.xy-.5)*.42; d.y*=.82; float r=.10+.17*h.z, m=smoothstep(1.,.25,length(d)/r)*step(h.w,.30+.25*uWet)*smoothstep(.02,.5,uWet); uv-=d*m*vec2(1./uAsp,1.)*.16/(1.+.9*float(i)); drops=max(drops,m); } }
   vec3 c=texture2D(uT,uv).rgb; vec3 bl=texture2D(uBloom,uv).rgb;
-  if(uUnder>.01||drops>.01) c=mix(c,texture2D(uSoft,uv).rgb+min(c,1.)*.75,drops*.35);
+  c*=1.+drops*.09;
   c+=bl*uBloomK;
   if(uRayK>.001) c+=texture2D(uRays,uv).rgb*uRayK*uRayC;
   vec2 q=(vUv-.5)*vec2(uAsp,1.)/max(uAsp,1.); float v=dot(q,q);

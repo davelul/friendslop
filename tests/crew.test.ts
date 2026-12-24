@@ -24,7 +24,8 @@ it('storfisk kan faktisk landes med kleppen', () => {
   for (let i = 0; i < 60 * 12 && p.line; i++) { p.inT = w.t; if (i % 8 === 0) w.cmd(0, { k: 'klepp' }); w.step(DT); } expect(w.items.some((i) => i.fish === 'kveite')).toBe(true);
 });
 it('kassa gir utstyr, tyvmåka lar seg skremme, brottsjøen passerer', () => {
-  const w = mk(1), x = w as any; run(w, 0.5); w.departed = true; x.crate = [...w.boat.p]; w.cmd(0, { k: 'kasse' }); expect(Object.keys(w.up).length).toBe(1);
+  const w = mk(1), x = w as any; run(w, 0.5); w.departed = true; x.crate = [...w.boat.p]; w.cmd(0, { k: 'kasse' }); expect(Object.keys(w.up).length).toBe(0); expect(w.state().kasse).toBeTruthy(); w.cmd(0, { k: 'kasse' }); expect(Object.keys(w.up).length).toBe(1); expect(x.crate).toBe(null);
+  x.crate = [...w.boat.p]; w.cmd(0, { k: 'kasse' }); w.cmd(0, { k: 'kasse', nei: true }); expect(Object.keys(w.up).length).toBe(1);
   const it = w.spawnCatch({ fish: FISH.sild, loot: null, mut: null, kg: 1 }, w.players.get(0)!, [0, 0.6, 0]); it.alive = false; x.thief = { p: [0, 3, 0], yaw: 0, st: 'kommer', t: 0, item: it.id }; w.cmd(0, { k: 'honk' }); expect(x.thief.st).toBe('flyr'); run(w, 6); expect(x.thief).toBe(null); expect(w.items).toContain(it);
   x.setRogue({ dx: 0, dz: 1, d: w.boat.p[2] - 40, c: 0, h: 2 }); run(w, 5.5); expect(w.takeEvents().some((e) => e.k === 'brott')).toBe(true); run(w, 9); expect(x.rogue === null || x.rogue.d < 200).toBe(true);
 });

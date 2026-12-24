@@ -37,7 +37,7 @@ export class Harbor {
     const key = [g.seed, g.region, g.leg, g.overtime, H.stage].join('.');
     if (key !== this.key) {
       this.stageAt = performance.now(); this.stage = g.leg + H.stage; this.key = key; this.sig = ''; this.run++; this.busy = false; this.el.classList.remove('av'); this.el.dataset.stage = H.stage;
-      this.steps.replaceChildren(...STAGES.map(([s, t], i) => h('li', { class: s === H.stage ? 'på' : i < STAGES.findIndex((q) => q[0] === H.stage) ? 'ferdig' : '' }, t)));
+      this.steps.replaceChildren(...STAGES.map(([s, t], i) => h('li', { class: s === H.stage ? 'på' : i < STAGES.findIndex((q) => q[0] === H.stage) ? (s === 'oppgradering' && H.krita ? 'hoppet' : 'ferdig') : '' }, t)));
       if (H.stage === 'salg') void this.sale(g, H); else if (H.stage === 'oppgradering') this.upgrades(g, H); else if (H.stage === 'butikk') this.shop(g, H); else this.routes(H);
       kick(this.main, 'inn'); this.last = 0;
     }
@@ -52,9 +52,9 @@ export class Harbor {
       c.querySelector('.pins')?.replaceChildren(...ps.filter((p) => H.votes[p.id] === i).map((p) => h('i', { style: `--c:${PLAYER_COLORS[p.color % 4]}`, title: p.name }, face(p.color, p.hat))));
     });
     if (H.stage === 'butikk') this.main.querySelectorAll<HTMLElement>('[data-id]').forEach((c) => {
-      const id = c.dataset.id as keyof typeof SHOP, has = H.bought.includes(id) || id === 'sjark' && g.boat === 'sjark', dear = g.cash < SHOP[id].price;
+      const id = c.dataset.id as keyof typeof SHOP, has = H.bought.includes(id) || id === 'sjark' && g.boat === 'sjark', dear = H.krita ? H.bought.length > 0 : g.cash < SHOP[id].price;
       if (has && !c.classList.contains('kjøpt') && this.sig) burst(c, 16, ['#ffd02e', '#fffdf2'], .7);
-      c.classList.toggle('kjøpt', has); c.classList.toggle('dyrt', !has && dear); c.setAttribute('aria-disabled', String(has || dear)); c.querySelector('.pris')!.textContent = has ? 'Kjøpt' : kr(SHOP[id].price); c.querySelector('.rest')!.textContent = has ? '' : dear ? `Mangler ${kr(SHOP[id].price - g.cash)}` : 'Kjøp';
+      c.classList.toggle('kjøpt', has); c.classList.toggle('dyrt', !has && dear); c.setAttribute('aria-disabled', String(has || dear)); c.querySelector('.pris')!.textContent = has ? (H.krita ? 'Skrevet opp' : 'Kjøpt') : kr(SHOP[id].price * (H.krita ? 2 : 1)); c.querySelector('.rest')!.textContent = has ? '' : H.krita ? (dear ? 'Én ting på krita holder' : 'Ta på krita') : dear ? `Mangler ${kr(SHOP[id].price - g.cash)}` : 'Kjøp';
     });
     this.marks.replaceChildren(...ps.map((p) => h('span', { class: H.votes[p.id] === undefined ? '' : 'ok', title: p.name }, face(p.color, p.hat))));
     this.next.classList.toggle('av', choice); this.next.classList.toggle('grå', mine !== undefined && !this.busy); if (!this.busy) this.next.textContent = mine !== undefined ? 'Klar' : 'Videre';
@@ -99,7 +99,7 @@ export class Harbor {
       })));
   }
   private shop(_g: GameState, H: HarborState) {
-    this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Havnebutikken'), h('p', null, _g.gjeld ? 'Du får ikke kreditt. Han i dressen har ringt oss.' : 'Åpent. Ingen retur, ingen garanti, ingen blikkontakt.')),
+    this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Havnebutikken'), h('p', null, H.krita ? 'Tom kasse? Én ting på krita, til dobbel pris. Den legges på gjelda.' : 'Åpent. Ingen retur, ingen garanti, ingen blikkontakt.')),
       h('div', { class: 'hylle' }, H.shop.map((id, i) => { const s = SHOP[id], c = btn('vare', () => { if (this.early) return; sfx('kasse', 5); this.x.cb.cmd({ k: 'buy', id, s: this.stage }); }, h('span', { class: 'bildeplass' }, ic(id)), h('h3', null, s.name), h('p', null, s.text), h('span', { class: 'pris' }, kr(s.price)), h('span', { class: 'rest' }, 'Kjøp')); c.dataset.id = id; c.style.setProperty('--n', String(i)); return c; })));
   }
   private routes(H: HarborState) {
@@ -123,7 +123,7 @@ export class EndScreen {
     this.el.className = 'slutten ' + (win ? 'seier' : 'tap'); this.el.replaceChildren(
       win ? h('section', { class: 'ark diplom' }, h('div', { class: 'stråler' }), h('h2', null, 'Dere overlevde'), h('p', null, `${list(ps.map((p) => p.name || 'Navnløs'))} har fullført siste hal og skylder ingen noe. Det er aldri skjedd før.`), h('div', { class: 'segl stort' }, h('strong', null, kr(g.earned))), h('p', { class: 'under' }, g.best ? `Beste fangst: ${g.best.title}, ${kr(g.best.kr)}` : 'Beste fangst: ingen. Imponerende'), h('span', { class: 'stempel ok stor' }, 'Bestått'))
         : h('section', { class: 'ark inkasso' }, h('header', null, h('b', null, 'Kyst Inkasso AS'), h('small', null, 'Vi finner deg. Også på sjøen')), h('p', null, `Til ${skipper} med mannskap`), h('h2', null, 'Vi tar båten'), h('p', null, `Kvoten var ${kr(g.quota)}. Dere hadde ${kr(g.cash)}. Vi har regnet på det flere ganger, mest for moro skyld.`), h('p', null, 'Oljehyrene kan dere beholde. De lukter.'),
-          h('dl', null, h('dt', null, 'Tjent på turen'), h('dd', null, kr(g.earned)), h('dt', null, 'Fisk levert'), h('dd', null, num(g.caught) + ' stk'), h('dt', null, 'Beste fangst'), h('dd', null, g.best ? `${g.best.title}, ${kr(g.best.kr)}` : 'Ingen')), h('p', { class: 'nestehatt' }, this.nextHat()), h('span', { class: 'stempel nei stor' }, 'Beslaglagt')),
+          h('dl', null, h('dt', null, 'Tjent på turen'), h('dd', null, kr(g.earned)), h('dt', null, 'Fisk fanget'), h('dd', null, num(g.caught) + ' stk'), h('dt', null, 'Beste fangst'), h('dd', null, g.best ? `${g.best.title}, ${kr(g.best.kr)}` : 'Ingen')), h('p', { class: 'nestehatt' }, this.nextHat()), h('span', { class: 'stempel nei stor' }, 'Beslaglagt')),
       h('section', { class: 'heder' },
         g.awards.length > 0 && h('ul', { class: 'priser' }, g.awards.slice(0, 6).map((a, i) => { const p = by(a.name); return h('li', { style: `--n:${i};--c:${p ? PLAYER_COLORS[p.color % 4] : '#fffdf2'}` }, p ? face(p.color, p.hat, !win) : ic('krone'), h('div', null, h('small', null, a.name), h('b', null, a.title), h('p', null, a.text))); })),
         h('div', { class: 'ark logg' }, h('table', null, h('thead', null, h('tr', null, h('th', null, 'Logg'), COLS.map(([, t]) => h('th', null, t)))), h('tbody', null, ps.map((p) => h('tr', { style: `--c:${PLAYER_COLORS[p.color % 4]}` }, h('th', null, h('i', { class: 'bøye' }), p.name || 'Navnløs'), COLS.map(([k]) => h('td', { class: ps.length > 1 && p.stats[k] > 0 && p.stats[k] === max[k] ? 'mest' : '' }, num(p.stats[k])))))))),

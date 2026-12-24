@@ -6,6 +6,14 @@ import { clamp, type Vec3 } from './math';
  * Modellene i render/models MÅ følge disse målene, ellers går spillerne gjennom ting.
  */
 export type BoatKind = 'jolle' | 'sjark';
+/** Neste punkt på vei til målet for dem som ikke kan hoppe. På sjarken er babord side fri hele veien, så der går de når noe står i veien. */
+export function rundt(def: BoatDef, fra: Vec3, til: Vec3): Vec3 {
+  if (def.kind !== 'sjark') return til; const r = 0.27, hinder = def.boxes.filter((b) => b.max[1] > def.deckY + 0.3 && b.min[1] < def.deckY + 1);
+  const sperret = (a: Vec3, b: Vec3) => { for (let i = 1; i < 24; i++) { const k = i / 24, x = a[0] + (b[0] - a[0]) * k, z = a[2] + (b[2] - a[2]) * k; if (hinder.some((h) => x > h.min[0] - r && x < h.max[0] + r && z > h.min[2] - r && z < h.max[2] + r)) return true; } return false; };
+  if (!sperret(fra, til)) return til; const bane = -(def.beam / 2 - 0.42);
+  if (Math.abs(fra[0] - bane) < 0.1) return [bane, fra[1], til[2]]; const inn: Vec3 = [bane, fra[1], fra[2]]; if (!sperret(fra, inn)) return inn;
+  const h = hinder.find((q) => q.name === 'styrhus')!; return [fra[0], fra[1], til[2] > fra[2] ? h.max[2] + r + 0.15 : h.min[2] - r - 0.15];
+}
 export interface Box { name: string; min: Vec3; max: Vec3 }
 export type StationId = 'motor' | 'kasse' | 'winsj';
 export interface Station { id: StationId; pos: Vec3; radius: number }

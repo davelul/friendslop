@@ -5,8 +5,8 @@ import type { FishId, HatId, LootId, MissionId, Mutation, RouteId, ShopId, Upgra
 
 export type Pid = number; // 0 = vert
 export type Tool = 'stang' | 'oese' | 'klubbe';
-export type PMode = 'dekk' | 'uti' | 'maake'; // om bord / i vannet / død og måke
-export type Phase = 'lobby' | 'dag' | 'kveld' | 'natt' | 'havn' | 'tap' | 'seier';
+export type PMode = 'dekk' | 'uti' | 'maake' | 'land'; // om bord / i vannet / død og måke / på brygga, i verdenskoordinater
+export type Phase = 'lobby' | 'brygge' | 'dag' | 'kveld' | 'natt' | 'havn' | 'tap' | 'seier';
 
 export interface PlayerSnap {
   id: Pid; mode: PMode;
@@ -38,7 +38,7 @@ export interface LineSnap {
 export interface ItemSnap {
   id: number; kind: 'fisk' | LootId; fish?: FishId; mut?: Mutation | null;
   kg: number; value: number;
-  frame: 'b' | 'w'; p: Vec3; yaw: number; roll: number;
+  frame: 'b' | 'w' | 'k' /*på kaia, verdenskoordinater*/; p: Vec3; yaw: number; roll: number;
   alive: boolean; stun: boolean; by: Pid | -1; fuse?: number; // mine: sekunder igjen
   hits?: number; left?: number; // slag fått, og slag igjen til den er død
   flat?: boolean;  // fiskepudding
@@ -80,15 +80,23 @@ export interface Award { title: string; name: string; text: string }
 export type HarborStage = 'salg' | 'oppgradering' | 'butikk' | 'rute';
 export interface HarborState {
   stage: HarborStage; sale: SaleLine[]; taxed?: number; bonus: { text: string; kr: number }[]; total: number; cashBefore: number; quota: number;
-  offers: UpgradeId[]; routes: RouteId[]; shop: ShopId[]; bought: ShopId[];
+  offers: UpgradeId[]; routes: RouteId[]; shop: ShopId[]; bought: ShopId[]; krita?: boolean; // krita: kvoten røk, og mottaket skriver opp til dobbel pris
+ 
   votes: Record<number, number>; // pid -> valgt indeks i offers/routes, eller -1 = klar i salg/butikk
   gjeld?: number; siste?: boolean; // siste: ryker kvoten nå, er det over
   reason: 'kai' | 'slept' | 'sank' | 'dode';
 }
+/** Det Selmer sier og gjør på brygga. n øker for hver ny replikk. */
+export interface SelmerState {
+  n: number; text: string; mood: 'rolig' | 'glad' | 'sur' | 'sjokk'; peker: 'baat' | 'kasse' | 'sjo' | null; look: Pid; valg: string[] | null; videre: boolean;
+  steg: 'vent' | 'prat' | 'klubb' | 'kasse' | 'stang' | 'klar' | 'loss'; hitN: number; kastN: number; slagN: number; spisN: number; drept: number; lagt: number; fanget: Pid[]; loss: number;
+}
 export interface GameState {
+  sel?: SelmerState | null; // bare på brygga
   crew?: number; // hvor mange kvoten og stampen er regnet for
   taxed?: number; // det inkassoen legger på fordi de har sett kassa
   kjol?: CoolSnap[]; // det som ligger på is
+  kasse?: UpgradeId | null; // åpnet kasse som venter på et ja eller nei
   kmax?: number;     // plasser i hylla
   gjeld?: number;    // strøk kvoten sist, inkassomannen er med
   nattpris?: number; // hva fisken ganges med akkurat nå
@@ -106,7 +114,7 @@ export type GameEvent =
   | { k: 'bite' | 'hooked' | 'snap' | 'escaped'; pid: Pid }
   | { k: 'catch'; pid: Pid; item: number; title: string; kg: number; kr: number; rarity: number; fish?: FishId; mut?: Mutation | null; p: Vec3 }
   | { k: 'hit'; p: Vec3; by: Pid; what: 'spiller' | 'fisk' | 'draug' | 'luft' }
-  | { k: 'klask'; p: Vec3; by: Pid; kg: number; left: number; air: boolean /*truffet i lufta*/; dead: boolean; flat: boolean; combo: number }
+  | { k: 'klask'; p: Vec3; by: Pid; kg: number; left: number; air: boolean /*truffet i lufta*/; dead: boolean; flat: boolean; combo: number; pst?: number }
   | { k: 'sloyd'; pid: Pid; p: Vec3; name: string; mul: number; kr: number; guts: Vec3 /*hvor innvollene fløy*/; hit: Pid | -1 }
   | { k: 'hurt'; pid: Pid; n: number }
   | { k: 'beist'; id: 'arm' | 'lokk' | 'hval' | 'orm' | 'tlf'; what: string; p: Vec3 }
@@ -117,17 +125,18 @@ export type GameEvent =
   | { k: 'engine'; ok: boolean; p: Vec3 }
   | { k: 'stall' | 'capsize' | 'righted' | 'sink' | 'leak' | 'thunder' }
   | { k: 'boom'; p: Vec3 }
-  | { k: 'utstyr'; id: UpgradeId; pid: Pid } // kassa ble fisket opp
+  | { k: 'utstyr'; id: UpgradeId; pid: Pid; funn?: boolean } // kassa ble fisket opp
   | { k: 'brott'; what: 'kommer' | 'treff'; side: number /*bredsidehet -1..1, minus er fra babord*/ }
   | { k: 'zap'; from: Vec3; to: Vec3[] }
   | { k: 'draug'; what: 'kommer' | 'avslort' | 'grep' | 'borte' }
   | { k: 'kr'; n: number; text: string }
   | { k: 'toast'; text: string; tone: 'bra' | 'ille' | 'rar' }
+  | { k: 'prat'; len: number; mood: SelmerState['mood']; p: Vec3 }
   | { k: 'phase'; phase: Phase };
 
 /** Fra eier til vert, 30 ganger i sekundet. */
 export interface PlayerInput {
-  n: number; mode: 'dekk' | 'uti' | 'maake'; p: Vec3; yaw: number; pitch: number; speed: number;
+  n: number; mode: PMode; p: Vec3; yaw: number; pitch: number; speed: number;
   tool: Tool; use: boolean; warp: number; // siste ordre fra verten som er utført
   thr: number; rud: number; // når man styrer
 }
@@ -135,8 +144,9 @@ export type Cmd =
   | { k: 'ready'; v: boolean } | { k: 'start' }
   | { k: 'swing' } | { k: 'honk' } | { k: 'drop' } | { k: 'throw' }
   | { k: 'pick'; item: number } | { k: 'motor' } | { k: 'helm'; on: boolean }
-  | { k: 'store' } | { k: 'winch' } | { k: 'kasse' } | { k: 'take' } | { k: 'svar' }
+  | { k: 'store' } | { k: 'winch' } | { k: 'kasse'; nei?: boolean } | { k: 'take' } | { k: 'svar' }
   | { k: 'gut'; item: number } | { k: 'gutslip' } | { k: 'gutstop' } | { k: 'gutdone'; q: number; yaw: number } | { k: 'climb' } | { k: 'pull'; pid: Pid } | { k: 'right' } | { k: 'klepp' }
+  | { k: 'snakk' } | { k: 'valg'; i: number } | { k: 'hopp' } | { k: 'loss' }
   | { k: 'dock' } | { k: 'vote'; i: number; s?: string /*steget stemmen gjelder*/ } | { k: 'buy'; id: ShopId; s?: string } | { k: 'again' };
 /** Fra vert til én spiller: tvungen flytting eller dytt. */
 export interface Order { warp: number; mode?: PMode; p?: Vec3; yaw?: number; push?: Vec3; down?: number }
@@ -148,4 +158,4 @@ export type HostMsg =
   | { m: 's'; s: Snapshot } | { m: 'g'; g: GameState } | { m: 'e'; e: GameEvent[] }
   | { m: 'o'; o: Order } | { m: 'oppdrag'; o: MissionView | null };
 export type ClientMsg = { m: 'hei'; profile: Profile; ver: number; key: string } | { m: 'i'; i: PlayerInput } | { m: 'c'; c: Cmd } | { m: 'ping' };
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;

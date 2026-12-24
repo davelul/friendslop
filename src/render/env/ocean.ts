@@ -12,7 +12,7 @@ const LEAN2 = 0.3; // småsjøen lener seg også fremover
 const VERT = WAVE_GLSL + ROGUE_GLSL + SPEC_GLSL + /* glsl */`
 attribute vec2 ij;
 uniform vec3 uLevel; // hjørne x og z i hele ruter, rutestørrelse. Heltall ganger toerpotens gir bitlike hjørner i naboringer, ellers sprekker havet
-uniform float uMorphEnd,uFar,uCell,uSpecN; uniform vec4 uNear; uniform vec2 uMain;
+uniform float uMorphEnd,uFar,uCell,uSpecN; uniform vec4 uNear,uHull; uniform vec2 uMain;
 varying vec2 vRest; varying vec3 vPos; varying vec2 vMod;
 #if DETAIL<1
 varying vec2 vG; varying vec3 vJ;
@@ -33,7 +33,7 @@ void main(){
   if(uRh>0.) p.y+=rogueH(rogueS(r,dist));
   // Småsjø fra spekteret. Den er brattere på kammene, der vannet er presset sammen, og roligere i dalene.
   float am=clamp(1.+fold*1.6,.45,1.9), cell=max(.12,dist*uCell), bd=length(r-uNear.xy);
-  for(int i=0;i<2;i++){ float w=uCas[i].w*am*(i==0?smoothstep(uNear.z,uNear.w,bd):mix(.45,1.,smoothstep(2.,5.,bd))); if(w<=0.) continue;
+  for(int i=0;i<2;i++){ float w=uCas[i].w*am*(i==0?mix(.28,1.,smoothstep(uNear.z,uNear.w,bd))*smoothstep(uHull.x+.4,uHull.x+3.,bd):mix(.45,1.,smoothstep(2.,5.,bd))); if(w<=0.) continue;
     float l=max(0.,log2(cell*uCas[i].z*uSpecN)); vec3 d=textureLod(uFa,cuv(i,r),l).xyz*w; p.xz+=crot(i,d.xz)+uMain*${LEAN2.toFixed(2)}*d.y; p.y+=d.y; }
   vRest=r; vPos=p; vMod=vec2(am,fold);
   #if DETAIL<1
@@ -47,7 +47,7 @@ varying vec2 vRest; varying vec3 vPos; varying vec2 vMod;
 #if DETAIL<1
 varying vec2 vG; varying vec3 vJ;
 #endif
-uniform sampler2D uWisp,uField,uIce; uniform highp sampler2D uGrab,uGrabZ;
+uniform sampler2D uWisp,uBrush,uField,uIce; uniform highp sampler2D uGrab,uGrabZ;
 uniform vec3 uDeepC,uWaterC,uShalC,uFoamC,uAmb,uUnderCol,uExt,uCasV,uCasK; uniform vec4 uNear; uniform vec2 uMain,uFieldC,uRes,uZr; uniform mat4 uPV,uHullM;
 uniform float uFieldS,uFieldT,uSea,uPix,uFogD,uWarm,uIceK,uRain,uUnder,uTime,uSunI,uVarL,uEdge,uGrabOn,uFoamK,uGlint,uHs2;
 uniform vec4 uBoat,uHull,uBoatS; uniform vec3 uLampP; uniform float uLampI;
@@ -62,9 +62,9 @@ vec3 toLight(vec2 v){ vec2 h=uKeyDir.xz/max(length(uKeyDir.xz),1e-3); h+=v*(1.-d
  * Tynne kammer med sola bak lyser opp, og det blir jevnt mørkere nedover i flata. Ingen støy, bare fasongen på bølgen.
  */
 vec3 volume(vec3 P, vec3 T, float far, vec3 back, vec3 n, float Vy){
-  vec2 tv=normalize(T.xz+1e-4); vec3 L=toLight(tv), Es=mix(uSunCol,vec3(dot(uSunCol,vec3(.3,.6,.1))),.55)*uSunI*(.6+.4*smoothstep(.05,.5,uKeyDir.y)), sum=vec3(0.); float ct=dot(tv,uKeyDir.xz)/max(length(uKeyDir.xz),1e-3), ph=.66+.34*pow(sat(.5+.5*ct),2.);
+  vec2 tv=normalize(T.xz+1e-4); vec3 L=toLight(tv), Es=mix(uSunCol,vec3(dot(uSunCol,vec3(.3,.6,.1))),.55)*uSunI*(.6+.4*smoothstep(.05,.5,uKeyDir.y)), sum=vec3(0.); float ct=dot(tv,uKeyDir.xz)/max(length(uKeyDir.xz),1e-3), cc=sat(.5+.5*ct), ph=mix(.66+.34*cc*cc,.20+1.05*cc*cc*cc,uNight);
   vec3 xv=uExt*.62, xl=uExt*1.9; // øyet ser lenger inn enn lyset når, derfor gløder bare det tynne
-  float prev=0., open=1.; vec3 La=uAmb*.085; float hs=1./uHs2; vec3 Tp=vec3(1.); Es*=ph*mix(.38,1.45,smoothstep(-.04,.24,-dot(n.xz,normalize(L.xz))))*mix(1.30,.42,smoothstep(.06,.50,Vy)); // sterkest når man ser vannrett gjennom en side med sola bak. Rett ned er det mørkt
+  float prev=0., open=1.; vec3 La=uAmb*.085*(1.-.45*uNight); float hs=1./uHs2; vec3 Tp=vec3(1.); Es*=ph*mix(.38,1.45,smoothstep(-.04,.24,-dot(n.xz,normalize(L.xz))))*mix(1.30,.42,smoothstep(.06,.50,Vy)); // sterkest når man ser vannrett gjennom en side med sola bak. Rett ned er det mørkt
   for(int k=0;k<STEPS;k++){ float u=float(k+1)/float(STEPS), e=6.5*u*u, s=mix(prev,e,.5); vec3 X=P+T*s;
     float D=mix(hAt(X.xz),P.y,far)-X.y; float out1=smoothstep(.02,-.22,D)*smoothstep(.15,.6,s); D=max(D,0.);
     #if DETAIL>0
@@ -100,6 +100,12 @@ vec4 mirror(vec3 P, vec3 R){
 }
 #endif
 #endif
+// Store, myke flekker trenger ikke dyr filtrering på lav. k: rutas størrelse i verden
+#if DETAIL<1
+#define MYK(uv,k) textureLod(uWisp,uv,max(log2(fp*float(k)*600.),0.))
+#else
+#define MYK(uv,k) texture(uWisp,uv)
+#endif
 /** Harde, smeltede flak der en liten vannflate speiler lyset rett i øyet. gs er stigningen, rd hvor stor "sola" er. */
 vec2 facet(vec2 gs, vec3 L, vec3 V, float rd, float squeeze){ vec3 H=normalize(L+V); vec2 want=-H.xz/max(H.y,.08)*squeeze; float d=length(gs-want), aa=clamp(fwidth(d),.002,.12); return vec2(smoothstep(rd+aa*.6,rd-aa*.6,d),smoothstep(rd*1.05,rd*.25,d)); }
 
@@ -117,23 +123,38 @@ void main(){
   float rk=0.,rq=9.; if(uRh>0.){ vec3 rs=rogueS(p,length(p-cameraPosition.xz)); rq=rs.x; g+=rogueD(rs)*uRg.xy; rk=sat(uRh*rs.z*.62); }
   vec2 gL=g; float aL=1.-jx, dL=1.-jz, tL=max(aL*dL-jj*jj,.2); gL=vec2(dL*g.x+jj*g.y,jj*g.x+aL*g.y)/tL;
   // Småsjø. Vindkast legger seg som flekker: noen steder krusete, andre steder blankt og mørkt.
-  float bd=length(p-uNear.xy); vec2 wd=uMain*uTime; float gust=texture2D(uWisp,(p-wd*.7)*vec2(.0068,.0081)).g*.65+texture2D(uWisp,(p-wd*1.1)*.021+.3).g*.35; gust=mix(.55,1.25,smoothstep(.22,.74,gust));
-  vec3 cw=vec3(uCas[0].w*am*smoothstep(uNear.z,uNear.w,bd),uCas[1].w*am*mix(.45,1.,smoothstep(2.,5.,bd))*mix(1.,gust,.45),uCas[2].w*am*gust);
-  vec3 u0=cuv(0,p),u1=cuv(1,p),u2=cuv(2,p); vec4 t0=texture(uFb,u0),t1=texture(uFb,u1),t2=texture(uFb,u2);
-  vec2 s0=crot(0,t0.xy)*cw.x,s1=crot(1,t1.xy)*cw.y,s2=crot(2,t2.xy)*cw.z; vec3 m0=cten(0,vec3(t0.zw,texture(uFa,u0).w))*cw.x,m1=cten(1,vec3(t1.zw,texture(uFa,u1).w))*cw.y;
-  vec2 gs=s0+s1; jx-=m0.x+m1.x+uMain.x*gs.x*${LEAN2.toFixed(2)}; jz-=m0.y+m1.y+uMain.y*gs.y*${LEAN2.toFixed(2)}; jj-=m0.z+m1.z; g+=gs+s2;
+  float bd=length(p-uNear.xy); vec2 wd=uMain*uTime; float gust=MYK((p-wd*.7)*vec2(.0068,.0081),.0075).g;
+  #if DETAIL>1
+  gust=gust*.65+texture2D(uWisp,(p-wd*1.1)*.021+.3).g*.35;
+  #endif
+  gust=mix(.55,1.25,smoothstep(.22,.74,gust));
+  vec3 cw=vec3(uCas[0].w*am*smoothstep(uHull.x-.5,uHull.x+2.5,bd),uCas[1].w*am*mix(.45,1.,smoothstep(2.,5.,bd))*mix(1.,gust,.45),uCas[2].w*am*gust);
+  vec3 u0=cuv(0,p),u1=cuv(1,p),u2=cuv(2,p); vec4 t0=texture(uFb,u0),t1=texture(uFb,u1,.6); float bi=mix(2.7,3.3,smoothstep(3.,40.,dist));
+  #if DETAIL>0
+  vec4 t2=texture(uFb,u2);
+  #else
+  vec4 t2=texture(uFb,u2,bi); // samme oppslag til glans og solflak
+  #endif
+ 
+  #if DETAIL>0
+  vec2 kr=vec2(texture(uFa,u0).w,texture(uFa,u1).w);
+  #else
+  vec2 kr=vec2(0.); // skråleddet syns ikke her, og to oppslag er mye på en liten brikke
+  #endif
+  vec2 s0=crot(0,t0.xy)*cw.x,s1=crot(1,t1.xy)*cw.y,s2=crot(2,t2.xy)*cw.z; vec3 m0=cten(0,vec3(t0.zw,kr.x))*cw.x,m1=cten(1,vec3(t1.zw,kr.y))*cw.y;
+  vec2 gs=s0+s1; jx-=m0.x+m1.x+uMain.x*gs.x*${LEAN2.toFixed(2)}; jz-=m0.y+m1.y+uMain.y*gs.y*${LEAN2.toFixed(2)}; jj-=m0.z+m1.z; g+=gs+s2*.45; // det fineste er bare med i glansen, ellers blir flata grøt
   // Hvor mye krusning som er mindre enn en piksel. Den blir til ruhet i stedet for flimmer.
-  vec3 lostF=clamp(log2(max(uCasK*fp*.64,1e-3))/vec3(2.8,2.5,4.3),0.,1.); float lost=max(uVarL-kept,0.)+dot(uCasV*cw*cw,lostF);
+  vec3 lq=uCasK*fp*.64; vec3 lostF=vec3(clamp(log2(max(lq.x,1e-3))/2.8,0.,1.),clamp((lq.yz-1.)/vec2(4.6,19.),0.,1.)); float lost=max(uVarL-kept,0.)+dot(uCasV*cw*cw,lostF);
   float A=1.-jx,D=1.-jz,det=max(A*D-jj*jj,.22); g=vec2(D*g.x+jj*g.y,jj*g.x+A*g.y)/det; float gl2=length(g); g*=1./(1.+max(gl2-1.3,0.)*.6);
   // Kjølvann og ringer
   float fo=0.,ae=0.; vec2 fu=(p-uFieldC)/uFieldS+.5; vec2 fq=abs(fu-.5);
   if(max(fq.x,fq.y)<.5){ vec4 f0=textureLod(uField,fu,0.); vec2 ft=vec2(uFieldT*1.5,0.); float hx=textureLod(uField,fu+ft,0.).r-f0.r, hz=textureLod(uField,fu+ft.yx,0.).r-f0.r; float sc=1./(1.5*uFieldT*uFieldS); vec2 fg=vec2(hx,hz)*sc; fg/=1.+length(fg)*1.6; g+=fg*.8; gL+=fg*.5; fo=f0.b; ae=f0.a; }
   // Regndråper slår ringer
   #if DETAIL>0
-  if(uRain>.05&&dist<34.){ vec2 rg=vec2(0.); for(int k=0;k<3;k++){ vec2 q=p*(1.9+float(k)*.7)+float(k)*7.3, id=floor(q); float h=fract(sin(dot(id,vec2(127.1,311.7))+float(k))*43758.55), ti=fract(uTime*(.9+h*.5)+h*7.), h2=fract(h*91.7+floor(uTime*(.9+h*.5)+h*7.)*.37); if(h2>uRain*.95) continue; vec2 c=fract(q)-.5-(vec2(h2,fract(h2*7.3))-.5)*.5; float l=length(c), wv=sin((l-ti*.46)*52.)*smoothstep(.10,.0,abs(l-ti*.46))*(1.-ti); rg+=c/max(l,.02)*wv; } g+=rg*.32*smoothstep(34.,10.,dist); }
+  if(uRain>.05&&dist<34.){ vec2 rg=vec2(0.); for(int k=0;k<3;k++){ vec2 q=p*(1.9+float(k)*.7)+float(k)*7.3, id=floor(q); float h=fract(sin(dot(id,vec2(127.1,311.7))+float(k))*43758.55), ti=fract(uTime*(.9+h*.5)+h*7.), h2=fract(h*91.7+floor(uTime*(.9+h*.5)+h*7.)*.37); if(h2>uRain*.95) continue; vec2 c=fract(q)-.5-(vec2(h2,fract(h2*7.3))-.5)*.5; float l=length(c), wv=sin((l-ti*.46)*52.)*smoothstep(.10,.0,abs(l-ti*.46))*(1.-ti); rg+=c/max(l,.02)*wv; } g+=rg*.20*smoothstep(34.,10.,dist); }
   #endif
   vec3 N=normalize(vec3(-g.x,1.,-g.y)), Nb=normalize(vec3(-gL.x,1.,-gL.y));
-  float dayl=.20+.80*sat(uSunI*.32), fogT=1.-exp(-pow(dist*uFogD,1.3));
+  float dayl=.20+.80*sat(uSunI*.32), egl=dayl*(1.-.74*uNight)*(1.-.40*uStorm*(1.-uNight)), kveld=smoothstep(.55,.15,uSunCol.b)*(1.-uNight), fogT=1.-exp(-pow(dist*uFogD,1.3));
 
   if(uUnder>.5){
     // Sett nedenfra: himmelen presset sammen i et rundt vindu, og vannet speilet utenfor
@@ -152,62 +173,65 @@ void main(){
 
   // Speiling
   float sg=sqrt(lost); vec3 Rr=reflect(-V,normalize(mix(N,Nb,sat(fogT*.6+smoothstep(80.,500.,dist)*.4)))); float ry=Rr.y; vec3 R=Rr; R.y=.5*(R.y+sqrt(R.y*R.y+.006))+sg*.75; R=normalize(R);
-  vec3 tint=mix(vec3(.90,1.,1.),vec3(.72,.98,.90),dayl); vec3 back=skyProbe(normalize(vec3(-V.x,.10,-V.z)),3.); vec3 refl=skyProbe(R,clamp(2.+sg*7.,2.,5.))*tint;
+  vec3 tint=mix(vec3(1.,.86,1.10),vec3(.72,.98,.90),dayl*smoothstep(.10,.55,uSunCol.b)); vec3 back=skyProbe(normalize(vec3(-V.x,.10,-V.z)),3.); vec3 refl=skyProbe(R,clamp(3.4+sg*7.,3.4,5.)); refl=mix(refl,dot(refl,vec3(.3,.6,.1))*vec3(.50,.90,1.16),.62*dayl*smoothstep(.25,.60,uSunCol.b))*tint; // kremhvite skyer blir kjølige i vannet, ellers ser det ut som sand
   refl=mix(uWaterC*(uAmb*.55+uSunI*.05)+uDeepC*.4,refl,smoothstep(-.42,.10,ry)); // speiler nabobølgen i stedet for himmelen
   #if DETAIL>0
-  if(uGrabOn>.5&&ry>-.05){ vec4 mr=mirror(vPos+vec3(0.,.02,0.),normalize(vec3(Rr.x,max(Rr.y,.012),Rr.z))); refl=mix(refl,mix(mr.rgb,vec3(dot(mr.rgb,vec3(.3,.6,.1))),.35*dayl)*tint,mr.a*(1.-sat(sg*2.4))*(1.-.35*dayl)); }
+  if(uGrabOn>.5&&ry>-.05){ vec4 mr=mirror(vPos+vec3(0.,.02,0.),normalize(vec3(Rr.x,max(Rr.y,.012),Rr.z))); refl=mix(refl,mix(mr.rgb,vec3(dot(mr.rgb,vec3(.3,.6,.1))),.35*dayl)*tint,mr.a*(1.-sat(sg*2.4))*(1.-.62*dayl)); }
   #endif
-  float F=.02+.98*pow(1.-NV,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5)); F*=1.-occ*.6;
+  float F=.02+.98*pow(1.-NV,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5)); F=mix(F,smoothstep(.06,.55,F)*mix(.70,.60,dayl),.72); F*=1.-occ*.6; // enten himmel eller dyp, lite midt imellom
 
   // Kroppen
   vec3 T=refract(-V,normalize(mix(Nb,N,.30)),.752); vec3 body=volume(vPos,T,smoothstep(130.,230.,dist),back,Nb,V.y)*(1.-occ*.7);
-  { float hk=smoothstep(-1.,.8,vPos.y/uHs2); body=body*mix(.62,1.10,hk)+uShalC*vec3(1.,1.,.72)*dayl*mix(.034,.058,hk)*(1.-occ*.7); } /* mørke daler, men alltid litt turkis nedenfra */ body=mix(body,uMid*vec3(.12,.74,.92)*.30+uWaterC*.18,smoothstep(70.,420.,dist)*.66); // blått utover
+  { float hk=smoothstep(-1.,.8,vPos.y/uHs2); body=body*mix(.62,1.10,hk)+uShalC*vec3(1.,1.,.72)*egl*mix(.018,.056,hk)*(1.-occ*.7); } /* mørke daler, men alltid litt turkis nedenfra */ body=mix(body,uMid*vec3(.12,.74,.92)*.30+uWaterC*.18,smoothstep(70.,420.,dist)*.66); // blått utover
+  // Fargebånd: hvor høyt på bølgen, hvor bratt mot øyet og hvor sammenpresset. Samles i myke trinn fra dyp petrol til turkis og blek kam, så fasongen på bølgen leses med én gang
+  { float t=.42+.30*vPos.y/uHs2-dot(gL,V.xz)*1.0-dot(gs,V.xz)*.70+max(vMod.y,0.)*.34, wv=18.85; t=clamp(t,0.,1.35); float sk=t-sin(wv*t)/wv*.90*(1.-smoothstep(.12,.50,fwidth(t)*3.)); sk=mix(sk,.5,smoothstep(120.,500.,dist)*.8);
+    body*=mix(mix(mix(vec3(.20,.34,.44),vec3(.50,.30,.95),kveld)*(1.-.30*uNight),mix(vec3(1.),vec3(1.05,.70,1.45),kveld),smoothstep(.10,.66,sk)),mix(vec3(1.44,1.56,1.56),vec3(2.1,1.45,1.35),kveld),smoothstep(.45,1.05,sk));
+    body+=(uShalC*vec3(1.5,1.,.92)*(egl*.10+uFlash*.30)+uSunCol*kveld*.10)*smoothstep(.62,1.15,sk)*(1.-occ); }
   float alpha=1.;
   #if DETAIL>0
-  if(uGrabOn>.5){ vec2 suv=gl_FragCoord.xy*uRes; float vz=1./gl_FragCoord.w; vec2 of=(mat3(viewMatrix)*vec3(N.x,0.,N.z)).xy*vec2(.06,.10)*sat(3./dist); float z1=lin(textureLod(uGrabZ,suv+of,0.).r); if(z1<vz){ of=vec2(0.); z1=lin(textureLod(uGrabZ,suv,0.).r); }
+  if(uGrabOn>.5){ vec2 suv=gl_FragCoord.xy*uRes; float vz=1./gl_FragCoord.w; float z1=lin(textureLod(uGrabZ,suv,0.).r); vec2 of=vec2(0.); if(dist<45.&&z1>vz){ of=(mat3(viewMatrix)*vec3(N.x,0.,N.z)).xy*vec2(.030,.050)*sat(3./dist)*sat((z1-vz)*.8); float z2=lin(textureLod(uGrabZ,suv+of,0.).r), kz=smoothstep(vz,vz+.35,z2); of*=kz; z1=mix(z1,z2,kz); }
     float path=dist*(z1/vz-1.); if(path<14.&&path>0.){ vec3 tr=exp(-(uExt*1.15+.12)*path); body=body*(1.-tr*.92)+min(textureLod(uGrab,suv+of,0.).rgb,vec3(4.))*tr*mix(vec3(1.),vec3(.78,1.,.96),sat(path*2.)); } }
   #else
   alpha=mix(.82,1.,sat(smoothstep(1.5,12.,dist)+F*1.4));
   #endif
 
-  // Skum: melk under flata, trevler oppå
-  vec4 fm=foamAt(p); vec2 perp=vec2(-uMain.y,uMain.x), po=p+fm.ba+gL*.25, pm=vec2(dot(po,perp),dot(po,uMain)); float lod2=smoothstep(12.,120.,dist);
-  vec4 w0=texture2D(uWisp,pm*vec2(.21,.088)), w1=texture2D(uWisp,vec2(pm.x*.94+pm.y*.34,pm.y*.94-pm.x*.34)*vec2(.83,.41)+w0.rg*.05), wf=texture2D(uWisp,pm*vec2(.021,.013)+.2);
+  // Skum i tre malte lag: melkeslør under flata, nett med runde hull og tydelig kant oppå, og tjukk kjerne der det nettopp brøt
+  vec4 fm=foamAt(p); vec2 perp=vec2(-uMain.y,uMain.x), po=p+fm.ba+gL*.45, pm=vec2(dot(po,perp),dot(po,uMain)); float lod2=smoothstep(14.,130.,dist);
+  vec4 wf=MYK(pm*vec2(.021,.013)+.2,.017), b0=texture2D(uBrush,(pm+(wf.rg-.5)*vec2(1.7,2.6))*vec2(.196,.105)), b1=b0; float nr=0.;
+  #if DETAIL>0
+  nr=smoothstep(26.,7.,dist); if(nr>0.) b1=texture2D(uBrush,(pm+(wf.rg-.5)*vec2(1.2,1.8)+(b0.b-.5)*vec2(.22,.3))*vec2(.53,.25)+.37);
+  #endif
+  if(rk>.01){ vec4 rb=texture2D(uBrush,vec2(dot(po,vec2(-uRg.y,uRg.x))*.30,dot(po,uRg.xy)*.085)); b0.r=mix(b0.r,rb.r,rk); b1.r=mix(b1.r,rb.r,rk); }
   float fd=fm.r*uFoamK; // langt ute, der skumminnet slutter, brukes bare hvor sammenpresset flata er nå
   float farF=smoothstep(130.,185.,max(abs(p.x-uFoC.z),abs(p.y-uFoC.w))); if(farF>0.){ float tr=1.-.5*(jx+jz),dq=.5*(jx-jz); fd=mix(fd,smoothstep(uEdge+.12,uEdge-.22,tr-sqrt(dq*dq+jj*jj)+(wf.g-.5)*.25)*.75*uFoamK,farF); }
-  fd=max(fd,sat(fo*1.25-(1.-w0.g)*.42*(1.-fo*.5)-.04)); /* kjølvannet frynses i kantene */ fd=max(fd,.27*smoothstep(.04,.20,length(gL))*smoothstep(-.6,.6,vPos.y/uHs2)*smoothstep(.12,.42,uSea)); /* tynne trevler som henger nedover bratte sider */ float bub=max(fm.g*uFoamK*(1.-farF),max(ae*1.1,fo*.75));
-  vec4 w2=w1; float nr=0.;
-  #if DETAIL>0
-  nr=smoothstep(30.,9.,dist); if(nr>0.) w2=texture2D(uWisp,vec2(pm.x*.86-pm.y*.5,pm.y*.86+pm.x*.5)*vec2(2.1,1.15)+w1.rg*.05);
-  #endif
-  float tx=mix(w0.r*.46+w1.r*.34+w0.a*.12+w1.a*.08,w0.r*.32+w1.r*.32+w2.r*.24+w2.a*.12,nr); tx=mix(tx,.5+(wf.r-.5)*.5,lod2*.5); float th=.88-fd*.56, sf=mix(.20,.44,sat(fd))+lod2*.10;
-  float fil=smoothstep(th,th+sf,tx+(w1.b-.5)*.05*(1.-lod2))*smoothstep(.02,.28,fd), veil=smoothstep(.06,.75,fd)*(.14+.62*w0.g+.36*w1.r+.22*w2.r*nr); float cov=1.-(1.-fil*mix(.55,1.,sat(fd*1.2)))*(1.-veil*.55); float thick=fil*smoothstep(th+.08,th+.60,tx+fd*.15);
-  vec3 Nf=normalize(vec3(-g.x-(w1.r-.5)*.55-(w0.g-.5)*.3,1.25,-g.y-(w1.g-.5)*.55)); float nl=max(dot(Nf,uKeyDir),0.);
-  vec3 fLit=uFoamC*(uAmb*1.02+uSunCol*uSunI*(.05+.25*nl)*(1.-occ*.65))+uShalC*dayl*.05; fLit=mix(fLit,vec3(dot(fLit,vec3(.25,.65,.10))),.42);
-  float milk=1.-exp(-bub*(.35+.95*w0.g+.25*w1.g)*1.05); vec3 mCol=mix(uShalC*dayl*.55+fLit*.05,fLit*vec3(.60,.80,.77),sat(bub*.40)*(.25+.75*w0.g)); body=mix(body,mCol+body*.45,milk*.70);
-  float dr=mix(.30,1.,smoothstep(.04,.22,length(gL)))*mix(.42,1.,smoothstep(-.9,.4,vPos.y/uHs2))*smoothstep(90.,18.,dist)*smoothstep(.12,.42,uSea)*(1.-cov); float tr1=smoothstep(.44,.76,w0.r*.30+w1.r*.40+w2.r*.30);
-  #if DETAIL>0
-  if(nr>0.&&dr>.004){ vec4 a3=textureLod(uWisp,pm*vec2(.62,.105)+w0.rg*.055,.5+dist*.06); float q=smoothstep(.16,.01,abs(a3.r-.50));
-    #if DETAIL>1
-    vec4 b3=texture2D(uWisp,pm*vec2(1.55,.23)+w1.rg*.045+.4); q=q*(.35+.65*b3.g)+smoothstep(.11,.0,abs(b3.r-.52))*.55*smoothstep(.35,.60,a3.g);
-    #else
-    q=q*(.35+.65*w1.g)+smoothstep(.09,.0,abs(a3.g-.46))*.45;
-    #endif
-    tr1=mix(tr1,sat(q)*(.45+.55*w2.r),nr); } /* lange, tynne tråder langs vinden */
-  #endif
-  dr*=tr1*(.30+.70*smoothstep(.30,.56,wf.g*.6+w0.g*.4)); /* i flekker, ikke jevnt over alt */ // tynne trevler som drar seg nedover sidene
+  fd=max(fd,sat(fo*1.25-(1.-b0.b)*.42*(1.-fo*.5)-.04)); /* kjølvannet frynses i kantene */ float bub=max(fm.g*uFoamK*(1.-farF),max(ae*1.1,fo*.75));
+  float hgt=smoothstep(-.7,.8,vPos.y/uHs2), stp=length(gL), sl=smoothstep(.12,.42,uSea);
+  float net=mix(b0.g*.66+b0.a*.34,b0.g*.50+b1.g*.30+b1.a*.20,nr); net=mix(net,.5+(wf.r-.5)*.7,lod2*.6);
+  float cv=min(fd*(.60+.62*wf.g+.30*b0.b),1.), th=1.02-cv*.80, aa=clamp(fwidth(net)*.8,.02,.30)+lod2*.10; float fil=smoothstep(th-aa,th+aa+.03,net)*smoothstep(.03,.16,fd), thick=smoothstep(th+.13,th+.17+aa*1.6,net)*smoothstep(.30,.75,fd), rim=smoothstep(th-.17,th-.01,net)*(1.-fil)*smoothstep(.10,.35,fd)*(1.-lod2);
+  float cov=fil;
+  vec3 Nf=normalize(vec3(-g.x-(b0.b-.5)*.7,1.25,-g.y-(net-.5)*.6)); float nl=max(dot(Nf,uKeyDir),0.);
+  vec3 fLit=uFoamC*(uAmb*1.02+uSunCol*uSunI*(.05+.25*nl)*(1.-occ*.65))+uShalC*egl*.05; fLit=mix(fLit,vec3(dot(fLit,vec3(.25,.65,.10))),.42);
+  float sm=mix(b0.r,max(b1.r,b0.r*.62),nr), slor=smoothstep(.18,.88,net*.36+b0.b*.52+sm*.26), milk=1.-exp(-(bub*.85+fd*.55+.26*smoothstep(.42,.80,wf.g)*hgt*sl)*slor*1.7); vec3 mCol=mix(uShalC*egl*.42+fLit*.10,fLit*vec3(.52,.76,.76),.16+.60*slor*milk); body=mix(body,mCol+body*.40,milk*.66); // slør: samme nett, bare mykt og nede i vannet
+  // Penselstrøk som henger nedover sidene. Terskelen tar bort hele strøk, så de som er igjen er like tydelige
+  float dr=(.40+.34*smoothstep(.05,.24,stp))*mix(.66,1.,hgt)*smoothstep(80.,16.,dist)*sl*smoothstep(.40,.62,wf.g*.75+b0.b*.25); dr=smoothstep(.78-dr,1.30-dr,sm)*(1.-cov)*sat(dr*4.);
   F*=1.-cov*.75;
   vec3 c=mix(body,refl,F);
 
   // Bred, svak solstripe og smeltede flak
   vec3 key=mix(uSunCol,uSunCol*vec3(1.10,.80,.36),sat(uWarm*.75)*smoothstep(.12,.4,uSunCol.b)); float kI=uSunI*(1.-occ)*(1.-cov*.8)*(1.-.92*uMist.x);
-  { vec3 H=normalize(uKeyDir+V); float nh=max(dot(N,H),1e-3), v2=max(lost,.0016)*2., t2=(1.-nh*nh)/(nh*nh); float Dg=exp(-t2/v2)/(3.1416*v2*nh*nh*nh*nh); float Fs=.02+.98*pow(1.-max(dot(V,H),0.),5.); c+=mix(uSunCol,vec3(1.),.25)*uSunI*min(Dg*Fs*.25/max(NV,.12),1.4)*.30*smoothstep(12.,90.,dist)*(1.-occ)*(1.-cov)*(1.-.5*uStorm); }
-  { float bi=mix(2.1,2.9,smoothstep(3.,40.,dist)); vec4 k2=texture(uFb,u2,bi); vec2 q=gL+s0+crot(1,texture(uFb,u1,bi*.55).xy)*cw.y*1.15+crot(2,k2.xy)*uCas[2].w*am*2.5; float rd=.056*uGlint*(1.+1.0*smoothstep(20.,200.,dist))*smoothstep(.03,-.07,k2.z+k2.w); vec2 fl=facet(q,uKeyDir,V,rd,.80); fl*=1.-smoothstep(180.,700.,dist);
+  if(dist>12.){ vec3 H=normalize(uKeyDir+V); float nh=max(dot(N,H),1e-3), v2=max(lost,.0016)*2., t2=(1.-nh*nh)/(nh*nh); float Dg=exp(-t2/v2)/(3.1416*v2*nh*nh*nh*nh); float Fs=.02+.98*pow(1.-max(dot(V,H),0.),5.); c+=mix(uSunCol,vec3(1.),.25)*uSunI*min(Dg*Fs*.25/max(NV,.12),1.4)*.30*smoothstep(12.,90.,dist)*(1.-occ)*(1.-cov)*(1.-.5*uStorm); }
+  {
+    #if DETAIL>0
+    vec4 k2=texture(uFb,u2,bi); vec2 k1=texture(uFb,u1,bi*.55).xy;
+    #else
+    vec4 k2=t2; vec2 k1=t1.xy;
+    #endif
+    vec2 q=gL+s0+crot(1,k1)*cw.y*1.15+crot(2,k2.xy)*uCas[2].w*am*2.5; float rd=.074*uGlint*(1.+.8*smoothstep(20.,200.,dist))*smoothstep(.02,-.06,k2.z+k2.w)*smoothstep(.34,.62,b0.b*.6+wf.g*.4); vec2 fl=facet(q,uKeyDir,V,rd,.80); fl*=1.-smoothstep(180.,700.,dist);
     c+=mix(key,mix(uSunCol,vec3(1.),.5)*1.5,fl.y*fl.y*.75)*fl.x*kI*mix(2.1,2.6,uNight)*(1.-.75*uStorm*(1.-uNight));
     // Lanternelys på vannet om natta
-    if(uLampI>.001){ vec3 lp=uLampP-vPos; float ld=length(lp); vec3 ll=lp/ld; float at=uLampI/(1.+ld*ld*.05); vec2 f2=facet(q,ll,V,.085,.9); c+=at*((uShalC*vec3(.60,.17,.16)+vec3(.024,.012,.008))*(1.-.6*uMist.x)*max(dot(N,ll),0.)+vec3(1.,.56,.18)*(.5*pow(max(dot(N,normalize(ll+V)),0.),90.)+cov*.22*max(dot(N,ll),0.)))+vec3(1.,.66,.26)*at*f2.x*2.8; } }
+    if(uLampI>.001){ vec3 lp=uLampP-vPos; float ld=length(lp); vec3 ll=lp/ld; float at=uLampI/(1.+ld*ld*.05); vec2 f2=facet(q,ll,V,.085,.9); c+=at*((uShalC*vec3(.60,.17,.16)+vec3(.024,.012,.008))*(1.-.6*uMist.x)*max(dot(N,ll),0.)+vec3(1.,.56,.18)*(.5*pow(max(dot(N,normalize(ll+V)),0.),90.)+cov*.22*max(dot(N,ll),0.)))+vec3(1.,.66,.26)*at*f2.x*2.8*smoothstep(.30,.60,uLampI); } }
   // Skummet legges på til slutt. Tynt skum slipper vannet gjennom.
-  vec3 fThin=fLit*mix(vec3(1.),uShalC/max(uShalC.g,.05),.38); vec3 fCol=mix(mix(body,uShalC*dayl*.55,.45)*.60+fThin*.46,fLit,smoothstep(.05,.62,thick)); c=mix(c,fCol,cov*mix(.62,.96,smoothstep(.0,.5,thick))); c=mix(c,mix(fThin,fLit*vec3(.80,.94,1.),.55)*.62+body*.50,dr*.70);
+  vec3 fThin=fLit*mix(vec3(1.),uShalC/max(uShalC.g,.05),.38); vec3 fCol=mix(mix(body,uShalC*dayl*.55,.45)*.60+fThin*.46,fLit,thick); c*=1.-rim*.22; c=mix(c,fCol,cov*mix(.70,.96,thick)); c=mix(c,mix(fThin,fLit*vec3(.80,.94,1.),.55)*.50+body*.62,dr*.62);
   #ifdef ICE
   // Grøtis: små flak som gynger med
   { vec2 iu=p*.074; vec4 ic=texture2D(uIce,iu); float zone=.82*smoothstep(.535,.66,texture2D(uFoamTex,p*.0061+.21).b+(ic.g-.5)*.22)*uIceK*(1.-sat(fo*1.5+ae));
@@ -219,7 +243,7 @@ void main(){
   #endif
   c+=vec3(.6,.75,1.)*uFlash*(.03+.35*F+.35*cov);
   // Dis
-  vec3 hz=skyBase(normalize(vec3(-V.x,.012,-V.z))); c=mix(c,hz,fogT*.93);
+  if(fogT>.008) c=mix(c,skyBase(normalize(vec3(-V.x,.012,-V.z))),(fogT-.008)*.94);
   if(uMist.x>.001){ vec4 ms=mist(cameraPosition,-V,dist); c=mix(ms.rgb,c,ms.a); alpha=max(alpha,1.-ms.a); }
   gl_FragColor=vec4(min(c,vec3(30.)),max(alpha,cov));
 }`;
@@ -238,7 +262,7 @@ export class Ocean {
     this.u = {
       ...su, uW: { value: Array.from({ length: WAVE_COUNT }, () => new THREE.Vector4()) }, uWp: { value: Array.from({ length: WAVE_COUNT }, () => new THREE.Vector2()) }, uRg: { value: new THREE.Vector4(1, 0, 0, 0) }, uRh: f(), uFar: f(12), uCell: f(0.02), uSpecN: f(128),
       uFa: none(), uFb: none(), uCas: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uCasV: v3(), uCasK: v3(), uHm: none(), uHc: v4(), uHs: v2(), uFoA: none(), uFoB: none(), uFoC: v4(), uFoS: v2(), uProbe: none(), uGrab: none(), uGrabZ: none(), uGrabOn: f(),
-      uWisp: { value: tex.wisp }, uField: none(), uIce: { value: tex.ice }, uDeepC: col(), uWaterC: col(), uShalC: col(), uFoamC: col(), uAmb: col(), uUnderCol: col(), uExt: v3(),
+      uWisp: { value: tex.wisp }, uBrush: { value: tex.brush }, uField: none(), uIce: { value: tex.ice }, uDeepC: col(), uWaterC: col(), uShalC: col(), uFoamC: col(), uAmb: col(), uUnderCol: col(), uExt: v3(),
       uMain: v2(), uNear: v4(), uFieldC: v2(), uFieldS: f(1), uFieldT: f(1), uSea: f(), uPix: f(0.001), uRes: v2(), uZr: v2(), uPV: m4(), uHullM: m4(), uFogD: f(0.001), uWarm: f(1), uFoamK: f(1), uIceK: f(), uRain: f(), uUnder: f(), uTime: f(), uSunI: f(1), uVarL: f(), uEdge: f(0.5), uGlint: f(1), uHs2: f(1),
       uBoat: v4(), uHull: v4(), uBoatS: v4(), uLampP: v3(), uLampI: f(),
     };

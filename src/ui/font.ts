@@ -12,9 +12,9 @@ const O = ['z 0,0r 0,1r 1,1r 1,0r'];
 const U = ['0,1 0,0r 1,0r 1,1'];
 const S: Record<string, [number, ...string[]]> = {
   A: [1.18, ...A], B: [1, 'z 0,.53 0,1 .92,1r .92,.53r', 'z 0,0 0,.53 1,.53r 1,0r'],
-  C: [1, '1,.7 1,1r 0,1r 0,0r 1,0r 1,.3'], D: [1.02, 'z 0,0 0,1 1,1r 1,0r'], E: [.9, ...E], F: [.88, '1,1 0,1 0,0', '0,.5 .82,.5'],
+  C: [1, '1,.7 1,1r 0,1r 0,0r 1,0r 1,.3'], D: [1.02, 'z 0,0 0,1 1,1r 1,0r'], E: [.9, ...E], F: [.82, '1,1 0,1 0,0', '0,.5 .82,.5'],
   G: [1.02, '1,.72 1,1r 0,1r 0,0r 1,0r 1,.46 .56,.46'], H: [1.04, '0,0 0,1', '1,0 1,1', '0,.52 1,.52'], I: [0, '0,0 0,1'],
-  J: [.85, '1,1 1,0r 0,0r 0,.28'], K: [1.1, '0,0 0,1', '1,1 .05,.42', '.36,.6 1,0'], L: [.85, '0,1 0,0 1,0'],
+  J: [.74, '1,1 1,0r 0,0r 0,.28'], K: [1.1, '0,0 0,1', '1,1 .05,.42', '.36,.6 1,0'], L: [.76, '0,1 0,0 1,0'],
   M: [1.5, '0,0 0,1', '1,0 1,1', '0,1 .5,.25 1,1'], N: [1.12, '0,0 0,1', '1,0 1,1', '0,1 1,0'], O: [1.04, ...O],
   P: [1, 'z 0,.44 0,1 1,1r 1,.44r', '0,0 0,.5'], Q: [1.04, ...O, 't .55,.3 1.1,-.06'], R: [1.04, 'z 0,.45 0,1 1,1r 1,.45r', '0,0 0,.5', '.42,.45 1,0'],
   S: [1, '1,.72 1,1r 0,1r 0,.53r 1,.53r 1,0r 0,0r 0,.28'], T: [1.04, '0,1 1,1', '.5,1 .5,0'], U: [1.04, ...U],
@@ -154,6 +154,15 @@ class Buf {
   pad() { while (this.b.length % 4) this.b.push(0); return this; }
 }
 
+/** Knip: par som FJ, TK og LT får hull mellom seg uten. Luften mellom to bokstaver måles i bånd nedover og trekkes mot luften mellom to rette stammer. */
+function kern(gl: { adv: number; c: Pt[][] }[], st: Style): Buf {
+  const N = 14, tak = st.w * 1.05, kant = gl.map((g) => { const l = Array(N).fill(1e4) as number[], r = Array(N).fill(-1e4) as number[]; for (const c of g.c) for (let i = 0; i < c.length; i++) { const a = c[i]!, b = c[(i + 1) % c.length]!, n = Math.max(1, Math.ceil(Math.abs(b[1] - a[1]) / 12)); for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, q = Math.floor((a[1] + (b[1] - a[1]) * k / n) / CAP * N); if (q >= 0 && q < N) { l[q] = Math.min(l[q]!, x); r[q] = Math.max(r[q]!, x); } } } return { l, r }; });
+  const par: number[] = []; let n = 0; const rett = 2 * st.sb;
+  gl.forEach((g, i) => { if (g.c.length) gl.forEach((h, j) => { if (!h.c.length) return; let sum = 0, min = 1e4; for (let q = 0; q < N; q++) { const luft = g.adv - kant[i]!.r[q]! + kant[j]!.l[q]!; sum += Math.min(tak, Math.max(0, luft)); min = Math.min(min, luft, q ? g.adv - kant[i]!.r[q - 1]! + kant[j]!.l[q]! : 1e4, q < N - 1 ? g.adv - kant[i]!.r[q + 1]! + kant[j]!.l[q]! : 1e4); }
+    const k = Math.round(Math.max(-tak * .8, rett * .8 - min, (rett * 1.5 - sum / N) * .75)); if (k < -7) { par.push(i, j, k); n++; } }); });
+  const b = new Buf(), s = 6 * 2 ** Math.floor(Math.log2(Math.max(1, n))); b.u16(0, 1, 0, 14 + n * 6, 1, n, s, Math.log2(s / 6), n * 6 - s); for (const x of par) b.u16(x); return b;
+}
+
 function build(st: Style): ArrayBuffer {
   const map: [number, number][] = [], gl: { adv: number; c: Pt[][] }[] = [{ adv: 400, c: [] }, { adv: Math.round(st.w * .85 + st.sb), c: [] }];
   map.push([32, 1], [160, 1]);
@@ -187,7 +196,7 @@ function build(st: Style): ArrayBuffer {
   const T: Record<string, Buf> = {
     'OS/2': new Buf().u16(4, 400, 400, 5, 0, 300, 300, 0, 75, 300, 300, 0, 400, 50, 300, 0).u8(2, 0, 5, 0, 0, 0, 0, 0, 0, 0).u32(3, 0, 0, 0).u8(83, 72, 65, 76).u16(0x40, map[0]![0], map[map.length - 1]![0], ASC, DESC, 0, ASC + 60, 260).u32(1, 0).u16(500, CAP, 0, 32, 1),
     cmap: cm, glyf, head: new Buf().u32(0x10000, 0x10000, 0, 0x5f0f3cf5).u16(3, UPM).u32(0, 0, 0, 0).u16(xMin, yMin, xMax, yMax, 0, 8, 2, 1, 0),
-    hhea: new Buf().u32(0x10000).u16(ASC, DESC, 0, maxAdv, 0, 0, xMax, 1, 0, 0, 0, 0, 0, 0, 0, gl.length), hmtx, loca,
+    hhea: new Buf().u32(0x10000).u16(ASC, DESC, 0, maxAdv, 0, 0, xMax, 1, 0, 0, 0, 0, 0, 0, 0, gl.length), hmtx, kern: kern(gl, st), loca,
     maxp: new Buf().u32(0x10000).u16(gl.length, maxP, maxC, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0), name: nm, post: new Buf().u32(0x30000, 0).u16(-100, 50).u32(0, 0, 0, 0, 0),
   };
   const tags = Object.keys(T).sort((a, b) => a < b ? -1 : 1), nt = tags.length, s2 = 16 * 2 ** Math.floor(Math.log2(nt)), hd = new Buf().u32(0x10000).u16(nt, s2, Math.log2(s2 / 16), nt * 16 - s2);

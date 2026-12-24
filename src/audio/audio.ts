@@ -93,6 +93,10 @@ export class GameAudio implements AudioApi {
         else if (e.what === 'avslort' || e.what === 'angrep') { s.shriek(D, t); s.growl(D, t + .2); } else if (e.what === 'synger' || e.what === 'oppe') s.hval(D, t); else if (e.what === 'svelger') { s.growl(D, t); s.splash(D, t + .2, 6); s.voice(D, t + .9, 90, 40, .8, .8, ['ø', 'u']); } else if (e.what === 'kile') s.voice(D, t, rnd(120, 190), 230, .3, .7, ['i', 'æ']); else if (e.what === 'spytter' || e.what === 'blaast') { s.noise(D, t, { f: 300, f2: 2600, q: .7, a: .15, d: .9, g: .9 }); s.voice(D, t, 80, 220, .6, .8, ['æ', 'ø']); s.splash(D, t + .2, 7); }
         else if (e.what === 'au' || e.what === 'slipper') s.voice(o, t, 260, 130, .4, .7, ['ø', 'æ']); else if (e.what === 'mett') { s.voice(o, t, 70, 45, .5, .9, ['ø', 'o']); s.bubble(o, t + .4, 120, .5); } else if (e.what === 'treff') s.thunder(D, t); else if (e.what === 'svar') { s.hit(o, t, 'luft'); s.voice(o, t + .2, 210, 190, .8, .4, ['a', 'i']); } else s.hit(o, t, 'draug'); break;
       }
+      case 'prat': { // Selmer mumler med værbitt selstemme, ei stavelse per femte bokstav
+        const o = at(e.p, .95, 16), n = Math.min(14, Math.round(e.len / 5)), m = e.mood === 'sjokk' ? 1.55 : e.mood === 'glad' ? 1.18 : e.mood === 'sur' ? .82 : 1; if (!this.ok('prat', n * .125, 1, .1)) break; const V = ['ø', 'a', 'o', 'u', 'æ', 'i'] as const;
+        for (let i = 0; i < n; i++) { const f = 118 * m * rnd(.86, 1.2) * (i === n - 1 ? .8 : 1); s.voice(o, t + i * .125, f * 1.08, f * .9, rnd(.09, .15), .5, [V[Math.floor(Math.random() * 6)]!, V[Math.floor(Math.random() * 6)]!]); } if (e.mood === 'sur') s.noise(o, t + n * .125, { f: 500, f2: 240, q: 1, a: .02, d: .16, g: .22 }); break;
+      }
       case 'hurt': if (this.ok('hurt' + e.pid, .3, 1, .18)) s.hurt(e.pid === me ? s.ui : boat(.6), t, e.pid); break;
       case 'overboard': if (this.ok('over', .7, 2)) s.overboard(at(e.p, .9, 14), t, e.pid); break;
       case 'climb': if (this.ok('climb', .4)) s.climb(at(e.p), t); break;

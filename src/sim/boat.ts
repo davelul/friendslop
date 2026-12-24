@@ -129,7 +129,8 @@ export class Boat {
       this.waterKg = Math.max(0, this.waterKg + (this.inflow - mods.bail) * dt);
     }
     this.overT = up[1] < 0.2 ? this.overT + dt : 0;
-    this.fullT = this.fill >= 1 ? this.fullT + dt : 0;
+    const dypt = waterHeight(waves, this.p[0], this.p[2], t, sea) - (this.p[1] + d.deckY); // ei ripe langt nede er sunket, samme hva øsekaret mener
+    this.fullT = this.fill >= 1 || (!this.capsized && dypt > 0.75) ? this.fullT + dt : 0;
     if (this.waterKg > d.capacity * 1.1) this.waterKg = d.capacity * 1.1;
 
     if (this.righting > 0) {

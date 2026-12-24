@@ -18,9 +18,11 @@ Lag en tur, send lenken til vennene, og prat på Discord. Vekt er alt: står all
 | F / Q / G | Ta roret eller sløy fisk / slipp / tut |
 | 1, 2, 3 | Stang, øsekar, klubbe |
 
-**Fiske:** Hold for å lade, slipp for å kaste. Klikk når det napper. Hold for å sveive, slipp når fisken rykker, eller legg stanga mot pila. Klubb fisken til den sover, sløy den om du har tid, og legg den i kjølehylla. Storfisk må kleppes: hold E, eller la en venn gjøre det.
+**Start:** Dere møtes på brygga. Selmer er en sel, og han eier båten. Snakk med ham, klubb fisken han kaster, og hopp om bord når dere vil. Kan dere spillet, går dere rett i båten.
 
-**Til sjøs:** Møt brottsjøen med baugen. Tut eller klubb tyvmåka før den tar fisken. Kjør til kassa med flagget for gratis utstyr. Nattprisen stiger så lenge dere tør å bli.
+**Fiske:** Hold for å lade, slipp for å kaste. Klikk når det napper. Hold for å sveive, slipp når fisken rykker, eller legg stanga mot pila. Klubb fisken til den sover, sløy den mens båten ligger i ro, og legg den i kjølehylla. Storfisk må kleppes: hold E, eller la en venn gjøre det.
+
+**Til sjøs:** Møt brottsjøen med baugen. Tut eller klubb tyvmåka før den tar fisken. Kjør til kassa med flagget for gratis utstyr, og velg om dere tar det eller sparker det på sjøen. Nattprisen stiger så lenge dere tør å bli.
 
 ## Utvikling
 ```

@@ -2,7 +2,7 @@
 import { launch } from './trygg.mjs';
 const b = await launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 400))); p.on('console', (m) => m.type() === 'error' && console.log(m.text()));
-await p.goto((process.argv[2] ?? 'http://127.0.0.1:5180/') + '?test'); await p.waitForFunction(() => window.sh?.stage); await p.getByText('Spill alene').first().evaluate((e) => e.click()); await p.waitForTimeout(600);
+await p.goto((process.argv[2] ?? 'http://127.0.0.1:5180/') + '?test&rett'); await p.waitForFunction(() => window.sh?.stage); await p.getByText('Spill alene').first().evaluate((e) => e.click()); await p.waitForTimeout(600);
 const shot = (n) => p.screenshot({ path: `shots/gfx-${n}.png` });
 await p.evaluate(() => { const w = sh.session.world; w.boat.p = [0, 0, -100]; w.departed = true; });
 for (const [f, kg] of [['sild', 0.6], ['uer', 4], ['breiflabb', 18], ['hakjerring', 200]]) { await p.evaluate(([f, kg]) => { const w = sh.session.world, P = w.players.get(0); if (P.carry) { w.items = []; P.carry = 0; } const it = w.spawnCatch({ fish: sh.FISH[f], loot: null, mut: null, kg }, P, [0, 0.6, -0.2]); it.alive = false; it.stun = true; it.by = 0; P.carry = it.id; sh.lp.body.yaw = 1.5; sh.lp.body.pitch = -0.1; }, [f, kg]); await p.waitForTimeout(250); await shot('hand-' + f); }

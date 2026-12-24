@@ -21,12 +21,13 @@ const HTML = `
   <b class="ord"></b><span class="dist"></span>
   <div class="klepp"><span></span><i></i></div><div class="mot"><i></i><b></b></div>
 </div>
-<div class="vipp"><i></i><b></b></div><div class="sløy"><h4></h4><div class="stang"><i></i></div><p><b></b><span></span></p></div>
+<div class="vipp"><i></i><b></b></div><section class="prat"><b>Selmer</b><p><span></span><i></i></p></section><section class="gjøremål"><h3>Før dere drar</h3><ol></ol><small></small></section><div class="sløy"><h4></h4><div class="stang"><i></i></div><p><b></b><span></span></p></div>
 <section class="seddel">
   <h3 class="sted"></h3><div class="fase"><span class="ik"></span><b class="tid"></b><small class="til"></small></div>
   <div class="kvote"><p><b class="kasse-kr"></b><span class="av-kr"></span></p><div class="stang"><i class="dekk"></i><i class="har"></i></div><small class="ombord"></small></div><div class="pluss"></div>
 </section>
 <section class="oppdrag"><small>Hemmelig</small><p></p><span></span></section>
+<section class="neste"><small></small><b></b><p></p></section>
 <div class="kompass"><div class="band"></div><i class="pil"></i><div class="fyr"><span>${icon('havn')}</span></div><small class="havnavstand"></small></div><div class="felt"></div><div class="brott"><i></i><b></b></div>
 <ul class="folk"></ul>
 <section class="kropp-båt">
@@ -54,6 +55,7 @@ export class Hud {
   private q = <T extends Element = HTMLElement>(s: string) => b<T>(this.el, s);
   private n = {
     hurt: this.q('.hurt'), low: this.q('.lavt'), sea: this.q('.skygge.vann'), draug: this.q('.skygge.draug'), sikte: this.q('.sikte'), lad: this.q('.lading'), ladF: this.q('.lading .fyll'),
+    nes: this.q('.neste'), nesN: this.q('.neste small'), nesB: this.q('.neste b'), nesP: this.q('.neste p'), prat: this.q('.prat'), pratT: this.q('.prat span'), pratR: this.q('.prat i'), gj: this.q('.gjøremål'), gjL: this.q('.gjøremål ol'), gjS: this.q('.gjøremål small'),
     napp: this.q('.napp'), kamp: this.q('.kamp'), kF: this.q('.kamp .fyll'), nål: this.q('.kamp .nål'), ord: this.q('.ord'), dist: this.q('.dist'), klepp: this.q('.klepp'), kleppT: this.q('.klepp span'), kleppF: this.q('.klepp i'),
     seddel: this.q('.seddel'), sted: this.q('.sted'), fase: this.q('.fase'), fik: this.q('.fase .ik'), tid: this.q('.tid'), til: this.q('.til'), har: this.q('.kasse-kr'), av: this.q('.av-kr'), fHar: this.q('.har'), fDekk: this.q('.dekk'), omb: this.q('.ombord'), kvote: this.q('.kvote'),
     opp: this.q('.oppdrag'), oppT: this.q('.oppdrag p'), oppN: this.q('.oppdrag span'), band: this.q('.band'), fyr: this.q('.fyr'), havn: this.q('.havnavstand'), felt: this.q('.felt'), br: this.q('.brott'), brI: this.q('.brott i'), brB: this.q('.brott b'), komp: this.q('.kompass'), folk: this.q('.folk'),
@@ -72,10 +74,38 @@ export class Hud {
   }
   show(on: boolean) { this.n.all.show(on).c('tom', true); if (!on) { this.crew.clear(); this.n.folk.e.replaceChildren(); this.shownKr = -1; } }
 
+  private steg = 0; private stegRun = 0; private lært = (() => { try { return localStorage.getItem('sh-laert') === '1'; } catch { return false; } })();
+  /** Første tur: ett råd om gangen, og det blir stående til noen har gjort det. */
+  private neste(d: HudData) {
+    const { n } = this, { s, g } = d, på = !this.lært && g.leg === 1 && g.region === 0 && (g.phase === 'dag' || g.phase === 'kveld' || g.phase === 'natt'); if (g.seed !== this.stegRun || g.phase === 'brygge') { this.stegRun = g.seed; this.steg = 0; } n.nes.show(på && d.pl.mode === 'dekk' && !s.boat.capsized && !d.knife); if (!på) return;
+    const dekk = s.it.filter((i) => i.kind === 'fisk' && (i.frame === 'b' || i.by >= 0)), F: [string, string, boolean][] = [
+      ['Start motoren', 'Den står bakerst i båten. Gå bort til den og trykk E til den våkner.', s.boat.engine],
+      ['Ta roret', 'Trykk F ved motoren. W og S girer, A og D svinger. Giret står når du slipper.', s.pl.some((p) => p.helm)],
+      ['Kjør mot måkene', 'De svever over fisken. Skiltet oppe sier fra når dere er framme.', !!d.field && !d.field.startsWith('Dødt')],
+      ['Kast ut', 'Slipp roret med F og ta stanga med 1. Hold venstre museknapp, og slipp.', s.ln.some((l) => l.s === 'venter' || l.s === 'napp' || l.s === 'kamp')],
+      ['Få den om bord', 'Klikk når duppen går under. Hold for å sveive, slipp når nåla går i rødt.', dekk.length > 0],
+      ['Klubb den', 'Ta klubba med 3 og slå til den sover. Treff i lufta gir bedre pris.', dekk.some((i) => !i.alive) || s.boat.hold > 0],
+      ['Legg den på is', 'Ta den med E og bær den til kjølehylla. Rekker du å sløye den med F først, får dere mer.', s.boat.hold > 0],
+      ['Fyll kvoten, og kjør hjem', 'Fyret på kompasset viser veien. Trykk R ved kaia. Er dere ute til natta, blir det verre.', d.canDock && s.boat.hold > 0],
+    ];
+    while (this.steg < F.length && F[this.steg]![2]) this.steg++; if (this.steg >= F.length) { this.lært = true; try { localStorage.setItem('sh-laert', '1'); } catch { /* privat modus */ } n.nes.show(false); return; }
+    n.nesN.t(`Første tur ${this.steg + 1}/${F.length}`); n.nesB.t(F[this.steg]![0]); n.nesP.t(F[this.steg]![1]);
+  }
+  private pratN = -1; private pratAt = 0; private gjSig = '';
+  /** Selmers replikker skrives fram, og lista viser hva som gjenstår før avgang. */
+  private brygge(d: HudData, now: number) {
+    const { n } = this, x = d.g.phase === 'brygge' ? d.g.sel : null; n.all.c('brygge', !!x); n.gj.show(!!x); n.prat.show(!!x?.text); if (!x) { this.gjSig = ''; return; }
+    if (x.n !== this.pratN) { this.pratN = x.n; this.pratAt = now; } if (x.text) { const k = Math.max(1, Math.floor((now - this.pratAt) / 24)); n.pratT.t(x.text.slice(0, k)); n.pratR.t(x.text.slice(k)); } n.prat.c('sur', x.mood === 'sur' || x.mood === 'sjokk');
+    const on = d.g.players.filter((p) => p.online).length, inne = d.s.pl.filter((p) => p.mode === 'dekk').length, sent = x.steg === 'klar' || x.steg === 'loss', fl = on > 1;
+    const L: [string, boolean][] = [['Snakk med Selmer', x.steg !== 'vent' && x.steg !== 'prat'], [`Klubb fisken${fl ? ` (${x.drept})` : ''}`, x.drept > 0], ['Legg den i kassa hans', x.lagt > 0], [`Fang en fisk fra kanten${fl ? ` (${x.fanget.length} av ${on})` : ''}`, x.fanget.length > 0], [fl ? `Alle om bord (${inne} av ${on})` : 'Hopp om bord', inne === on]];
+    const sig = JSON.stringify([L, sent, d.code]); if (sig === this.gjSig) return; this.gjSig = sig; const nå = L.findIndex((l) => !l[1]);
+    n.gjL.e.replaceChildren(...L.map(([t, ok], i) => h('li', { class: ok ? 'ok' : i === (sent ? 4 : nå) ? 'nå' : '' }, t))); n.gjS.t((d.code ? `Romkode ${d.code}. ` : '') + 'Kan dere dette? Hopp rett i båten.');
+  }
   update(d: HudData) {
     const { n } = this, { s, g, pl, line } = d, boat = s.boat, gull = pl.mode === 'maake', fish = line && line.pid === d.me ? line : null, now = performance.now();
     n.all.c('tom', false).c('måke', gull).c('ror', pl.helm).c('kampmodus', !!fish && fish.s === 'kamp').c('klepper', !!fish && fish.s === 'kamp' && fish.land > 0).c('bærer', !!pl.carry).c('mørkt', g.phase === 'natt' || s.storm > .6);
 
+    this.brygge(d, now); this.neste(d);
     // --- midt i bildet ---
     const st = fish?.s;
     n.sikte.c('av', !!pl.helm || st === 'napp');
@@ -85,10 +115,10 @@ export class Hud {
     n.napp.show(st === 'napp');
     n.kamp.show(st === 'kamp');
     if (st === 'kamp') {
-      const f = fish!, t = Math.min(1, Math.max(0, f.tension)), lvl = f.surge || t > .78 ? 2 : f.warn || t > .52 ? 1 : 0;
+      const f = fish!, t = Math.min(1, Math.max(0, f.tension)), lvl = t > .78 || (f.surge && !d.turn && t > .4) ? 2 : f.surge || f.warn || t > .52 ? 1 : 0;
       n.kF.s('stroke-dashoffset', (100 - t * 100).toFixed(1)); n.nål.a('transform', `rotate(${(t * 176 - 88).toFixed(1)} 100 100)`);
       n.kamp.c('gul', lvl === 1).c('rød', lvl === 2).c('rykk', f.surge).c('straks', !!f.warn && !f.surge).c('stor', !!f.big && (f.land > 0 || f.dist < 6));
-      n.ord.t(f.surge && !d.turn && t < .78 ? 'BRA! HOLD!' : lvl === 2 ? 'SLIPP!' : f.warn ? 'Nå kommer den ...' : lvl === 1 ? 'Rolig' : 'Sveiv'); n.dist.t(Math.max(0, Math.round(f.dist)) + ' m igjen' + (f.big ? '. Storfisk' : ''));
+      n.ord.t(lvl === 2 ? 'SLIPP!' : f.surge ? (d.turn ? 'Stå imot!' : 'La den løpe') : f.warn ? 'Nå kommer den ...' : lvl === 1 ? 'Rolig' : 'Sveiv'); n.dist.t(Math.max(0, Math.round(f.dist)) + ' m igjen' + (f.big ? '. Storfisk' : ''));
       const kl = f.big && (f.land > 0 || f.dist < 6); n.klepp.show(kl);
       if (kl) { n.kleppF.s('transform', `scaleX(${Math.min(1, f.land).toFixed(2)})`); n.kleppT.t(f.land > 0 ? 'Klepper' : g.players.filter((p) => p.online).length > 1 ? 'Få en venn til å klubbe den, eller hold E' : 'Hold E for å kleppe'); }
     }

@@ -21,6 +21,7 @@ export interface HudData {
   harborBearing: number; harborDist: number;      // relativt til blikkretning
   sonar: { a: number; d: number; kind: 'fisk' | 'vrak' }[] | null; // bare rormannen får ekkolodd
   knife?: GutView | null;                         // sløying pågår
+  code?: string | null;                           // romkoden, vises på brygga
   turn?: number;                                  // -1 legg stanga mot venstre, +1 mot høyre, 0 ingenting
   field?: string | null;                          // om det er fisk her båten ligger
   weight: number; ping: number; canDock: boolean; locked: boolean; // locked: pekerlås aktiv

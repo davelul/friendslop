@@ -15,9 +15,9 @@ const CALLS = ['mamma', 'draug', 'lodd', 'feil', 'deg', 'kundeservice'] as const
 
 /** Det som bor utafor. Én ting om gangen, og alt kan overleves hvis noen gjør noe dumt nok. */
 export class Deep {
-  list: Beast[] = []; dyp = 0; slukt = 0; cool = 16; last = ''; seen = new Set<string>(); private hush = 0; private honks = 0; private out = false;
+  ormN = 0; list: Beast[] = []; dyp = 0; slukt = 0; cool = 16; last = ''; seen = new Set<string>(); private hush = 0; private honks = 0; private out = false;
   constructor(private w: World) {}
-  reset() { this.list = []; this.dyp = this.slukt = 0; this.cool = 16; this.hush = 0; this.out = false; }
+  reset() { this.ormN = 0; this.list = []; this.dyp = this.slukt = 0; this.cool = 16; this.hush = 0; this.out = false; }
   get busy() { return this.list.some((x) => x.k !== 'tlf'); }
   snaps(): BeastSnap[] { return this.list.map((x) => ({ id: x.id, k: x.k, frame: x.frame, p: x.p, yaw: x.yaw, a: x.a, b: x.b, n: x.n })); }
   private y(x: number, z: number) { return waterHeight(this.w.waves, x, z, this.w.t, this.w.sea); }
@@ -36,10 +36,10 @@ export class Deep {
   }
   spawn(k: BeastKind) {
     const w = this.w, b = w.boat, r = w.rng, a = r.range(0, 6.283); this.last = k; this.seen.add(k);
-    if (k === 'arm') { const n = clamp(w.alive.length, 1, 3), sides = r.shuffle([-1, 1, -1]); for (let i = 0; i < n; i++) { const z = b.def.length * (-0.12 + 0.24 * i), s = sides[i]!; const x = this.make('arm', 'b', [s * (halfWidth(b.def, z) + 0.45), 0, z], s > 0 ? Math.PI / 2 : -Math.PI / 2, 3 + (b.kind === 'sjark' ? 1 : 0)); x.t = -i * 0.8; } this.say(this.list[this.list.length - 1]!, 'kommer'); w.toast('Noe holder fast i båten. KLUBB DET', 'ille'); }
+    if (k === 'arm') { const n = clamp(w.alive.length, 1, 3), sides = r.shuffle([-1, 1, -1]); for (let i = 0; i < n; i++) { const z = b.def.length * (-0.12 + 0.24 * i), s = sides[i]!; const x = this.make('arm', 'b', [s * (halfWidth(b.def, z) + 0.45), 0, z], s > 0 ? Math.PI / 2 : -Math.PI / 2, 4 + (b.kind === 'sjark' ? 1 : 0)); x.t = -i * 0.8; } this.say(this.list[this.list.length - 1]!, 'kommer'); w.toast('Noe holder fast i båten. KLUBB DET', 'ille'); }
     else if (k === 'lokk') { const p: Vec3 = [b.p[0] + Math.cos(a) * 62, 0, b.p[2] + Math.sin(a) * 62]; const x = this.make('lokk', 'w', p, Math.atan2(-(b.p[0] - p[0]), -(b.p[2] - p[2]))); w.addDeepSpot(p); this.say(x, 'kommer'); w.toast('En koselig liten kai! Med gratis kaffe! Midt på havet!', 'bra'); }
     else if (k === 'hval') { const x = this.make('hval', 'w', [b.p[0], b.p[1] - 9, b.p[2]], b.heading); this.honks = 0; this.say(x, 'kommer'); w.toast('Havet under dere ble plutselig veldig mørkt', 'rar'); }
-    else if (k === 'orm') { const x = this.make('orm', 'w', [b.p[0] + Math.cos(a) * 34, -2, b.p[2] + Math.sin(a) * 34]); x.b = a; this.say(x, 'kommer'); w.toast('SJØORMEN VIL HA MIDDAG. Kast en fisk på sjøen', 'ille'); }
+    else if (k === 'orm') { const x = this.make('orm', 'w', [b.p[0] + Math.cos(a) * 34, -2, b.p[2] + Math.sin(a) * 34]); x.b = a; x.hp = 1 + Math.min(2, this.ormN); this.say(x, 'kommer'); }
     else { const p: Vec3 = [b.p[0] + Math.cos(a) * 36, 0, b.p[2] + Math.sin(a) * 36]; this.say(this.make('tlf', 'w', p, r.range(0, 6)), 'kommer'); w.toast('Det ringer. Ute på havet. Det er til dere', 'rar'); }
   }
   private drop(x: Beast) { this.list = this.list.filter((y) => y !== x); if (!this.busy) this.cool = Math.max(this.cool, 22); }
@@ -53,7 +53,7 @@ export class Deep {
       w.pulls.push({ at: [side * b.def.beam * 0.5, 0.2, x.p[2]], f: [0, -b.def.mass * (b.kind === 'jolle' ? 1.25 : 0.7) * x.b * (0.75 + 0.25 * Math.sin(w.t * 2.3 + x.id)), 0] });
       if (w.t > x.T) { x.T = w.t + 6; const f = w.stealFish(); if (f) { w.toast(`Armen forsynte seg med ${f}`, 'ille'); this.say(x, 'tar'); } else { const v = w.alive.filter((p) => p.mode === 'dekk').sort((p, q) => dist(p.p, x.p) - dist(q.p, x.p))[0]; if (v && dist(v.p, x.p) < 2.2) { w.push(v, [-side * 2.2, 2.4, 0], 0.7, -1); this.say(x, 'dask'); } } }
       if (x.t > 32) x.st = 2;
-    } else { x.a -= dt / 0.9; x.b = Math.max(0, x.b - dt * 3); if (x.a <= 0) { this.drop(x); if (!this.list.some((y) => y.k === 'arm') && x.hp <= 0) { w.money(120 + 80 * w.region, 'Blekksprutringer'); w.toast('Den slapp. Dere tok med smaksprøver', 'bra'); } } }
+    } else { x.a -= dt / 0.9; x.b = Math.max(0, x.b - dt * 3); if (x.a <= 0) { this.drop(x); if (!this.list.some((y) => y.k === 'arm') && x.hp <= 0) { w.money(40 + 30 * w.region, 'Blekksprutringer'); w.toast('Den slapp. Dere tok med smaksprøver', 'bra'); } } }
   }
   /** Slag på dekk. true hvis noe ble truffet. */
   hit(by: Pid, front: (q: Vec3, r: number) => boolean, power: number): boolean {
@@ -68,12 +68,12 @@ export class Deep {
   // ---------- kaia som ikke er en kai ----------
   lokk(x: Beast, dt: number) {
     const w = this.w, b = w.boat, d = distXZ(b.p, x.p); x.p[1] = this.y(x.p[0], x.p[2]) * 0.5;
-    if (x.st === 0) { x.yaw += wrapAngle(Math.atan2(-(b.p[0] - x.p[0]), -(b.p[2] - x.p[2])) - x.yaw) * dt * 0.6; if (d < 15 && !b.capsized) { x.st = 1; x.t = 0; this.say(x, 'avslort'); w.toast('DET ER IKKE EN KAI. FULL GASS!', 'ille'); } else if (d > 170 || x.t > 110) this.drop(x); }
+    if (x.st === 0) { x.yaw += wrapAngle(Math.atan2(-(b.p[0] - x.p[0]), -(b.p[2] - x.p[2])) - x.yaw) * dt * 0.6; if (d < 15 && !b.capsized) { x.st = 1; x.t = 0; this.say(x, 'avslort'); } else if (d > 170 || x.t > 110) this.drop(x); }
     else if (x.st === 1) { // gaper og suger
       x.a = Math.min(1, x.a + dt / 1.6); x.b = smooth(0.8, 3, x.t); const to = sub(x.p, b.p), l = Math.max(0.5, Math.hypot(to[0], to[2])), m = b.def.mass + 300;
       const f = m * (1.5 + 1.1 * smooth(2, 8, x.t)) * x.b; w.pulls.push({ at: [0, 0, 0], f: [(to[0] / l) * f, 0, (to[2] / l) * f] });
-      if (d < 4.2 && !b.capsized) { x.st = 3; x.t = 0; x.n = 0; this.say(x, 'svelger'); w.toast('Dere er inni den. KILE DEN I HALSEN: slå på alt', 'ille'); }
-      else if (d > 27 || x.t > 13) { x.st = 2; x.t = 0; w.money(140 + 60 * w.region, 'Kom dere unna'); w.toast('Den ga opp. Kaffen var kald uansett', 'bra'); }
+      if (d < 4.2 && !b.capsized) { x.st = 3; x.t = 0; x.n = 0; this.say(x, 'svelger'); }
+      else if (d > 27 || x.t > 13) { x.st = 2; if (d > 27) { w.money(60 + 40 * w.region, 'Kom dere unna'); w.toast('Den ga opp. Kaffen var kald uansett', 'bra'); } else w.toast('Den gikk lei. Dere var ikke verdt å svelge', 'rar'); x.t = 0; }
     } else if (x.st === 2) { x.b = Math.max(0, x.b - dt * 2); x.a -= dt / 2; if (x.a <= -0.2) this.drop(x); }
     else { // inne i gapet
       this.slukt = Math.min(1, this.slukt + dt * 1.8); x.a = 1; x.b = Math.max(0.05, 1 - x.t * 1.6); b.v = scale(b.v, Math.exp(-3 * dt)); b.p[0] = lerp(b.p[0], x.p[0], dt * 3); b.p[2] = lerp(b.p[2], x.p[2], dt * 3);
@@ -110,12 +110,13 @@ export class Deep {
       if (x.st === 1 && x.t > 28) { x.st = 3; x.t = 0; this.say(x, 'angrep'); w.toast('Ingen middag. DA TAR DEN BÅTEN', 'ille'); }
     } else if (x.st === 3) { // rett i skutesida
       const to = sub(b.p, x.p), l = Math.hypot(to[0], to[2]) || 1; x.a = 1; x.p = [x.p[0] + (to[0] / l) * 9 * dt, this.y(x.p[0], x.p[2]) + 0.8, x.p[2] + (to[2] / l) * 9 * dt]; x.yaw = Math.atan2(-to[0], -to[2]);
-      if (l < b.def.beam * 0.5 + 0.7) { const loc = b.toLocal(x.p), s = Math.sign(loc[0]) || 1; b.waterKg += b.def.capacity * 0.2; b.hull = Math.max(0.15, b.hull - 0.12); b.w[2] += s * 0.7; w.emit({ k: 'leak' }); w.emit({ k: 'splash', p: x.p, big: 5 }); this.say(x, 'treff'); for (const p of w.alive) if (p.mode === 'dekk') w.push(p, [-s * 2.4, 2, 0], 0.7, -1); x.st = 2; x.t = 0; }
+      if (l < b.def.beam * 0.5 + 0.7) { const loc = b.toLocal(x.p), s = Math.sign(loc[0]) || 1; b.waterKg += b.def.capacity * 0.28; b.hull = Math.max(0.15, b.hull - 0.18); { const f = w.stealFish(); if (f) w.toast(`Den tok ${f} selv`, 'ille'); } b.w[2] += s * 0.7; w.emit({ k: 'leak' }); w.emit({ k: 'splash', p: x.p, big: 5 }); this.say(x, 'treff'); for (const p of w.alive) if (p.mode === 'dekk') w.push(p, [-s * 2.4, 2, 0], 0.7, -1); x.st = 2; x.t = 0; }
     } else { x.p = add(x.p, [-Math.sin(x.yaw) * 7 * dt, -1.1 * dt, -Math.cos(x.yaw) * 7 * dt]); if (x.t > 6) this.drop(x); }
   }
   /** Noe gikk på sjøen. Noen der nede er sultne. */
   offer(p: Vec3, value: number, name: string): boolean {
-    const w = this.w, x = this.list.find((y) => y.k === 'orm' && (y.st === 1 || y.st === 0 || y.st === 3)); if (x) { x.st = 2; x.t = 0; const kr = Math.round(value * 1.5 + 60); this.say(x, 'mett'); w.emit({ k: 'splash', p, big: 3 }); w.money(kr, 'Takk for maten'); w.toast(`Ormen likte ${name}. Den la igjen tips`, 'bra'); return true; }
+    const w = this.w, x = this.list.find((y) => y.k === 'orm' && (y.st === 1 || y.st === 0 || y.st === 3)); if (x && --x.hp > 0) { x.st = 1; x.t = Math.min(x.t, 6); this.say(x, 'mett'); w.emit({ k: 'splash', p, big: 3 }); w.toast(x.hp > 1 ? `Ormen svelget ${name}. Den er like sulten` : 'Ormen vil ha dessert også. En fisk til!', 'ille'); return true; }
+    if (x) { this.ormN++; x.st = 2; x.t = 0; const kr = Math.round(value * 0.5 + 10); this.say(x, 'mett'); w.emit({ k: 'splash', p, big: 3 }); w.money(kr, 'Takk for maten'); w.toast(`Ormen likte ${name}. Den la igjen tips`, 'bra'); return true; }
     const l = this.list.find((y) => y.k === 'lokk' && y.st === 1); if (l && distXZ(p, l.p) < 16) { l.st = 2; l.t = 0; w.toast('Den tok fisken i stedet for dere. Kjør!', 'bra'); this.say(l, 'mett'); w.money(80, 'Avledning'); return true; }
     return false;
   }

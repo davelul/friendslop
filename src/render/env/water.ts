@@ -37,7 +37,7 @@ uniform sampler2D uPrev,uWisp; uniform vec2 uShift,uAt,uMain; uniform float uSiz
 void main(){
   vec2 r=uAt+(vUv-.5)*uSize; float a=0.,b=0.,c=0.,fold=0.,lf=0.; vec2 g=vec2(0.);
   for(int i=0;i<NWAVE;i++){ vec4 w=uW[i]; float f=w.z*dot(w.xy,r)+uWp[i].x, C=cos(f), S=sin(f), k=w.w*w.z, q=k*uWp[i].y*(C+LEAN*S); a+=w.x*w.x*q; b+=w.y*w.y*q; c+=w.x*w.y*q; g-=w.xy*k*S; if(i<9) lf+=q; if(i<14) fold+=q; }
-  float am=clamp(1.+fold*1.6,.45,1.9); float n0=smoothstep(uNear.z,uNear.w,length(r-uNear.xy));
+  float am=clamp(1.+fold*1.6,.45,1.9); float n0=smoothstep(2.,5.,length(r-uNear.xy));
   for(int i=0;i<2;i++){ vec3 u=cuv(i,r); float w=uCas[i].w*am*(i==0?n0:1.); vec4 t=textureLod(uFb,u,uLod+float(1-i)*-1.); vec3 m=cten(i,vec3(t.zw,textureLod(uFa,u,uLod).w)); a-=m.x*w; b-=m.y*w; c-=m.z*w; g+=crot(i,t.xy)*w; }
   // Minste strekk: 1 flatt, 0 har slått krøll på seg
   float tr=1.-.5*(a+b), dd=.5*(a-b), lam=tr-sqrt(dd*dd+c*c);
@@ -52,7 +52,7 @@ void main(){
   if(pv.x<0.||pv.y<0.||pv.x>1.||pv.y>1.){ float st=smoothstep(.62,.9,s1.g+s0.r*.2); p=av=vec4(st*.35*uFoamAmt,st*.4*uFoamAmt,0.,0.); } // nytt vann i kanten har litt gammelt skum fra før
   float src=br*(.45+1.35*s0.r+.45*s0.g)*uFoamAmt;
   float fo=mix(p.r,av.r,min(1.,uDt*.8)); fo=fo*exp(-uDt*(.16+.30*sat01(1.-fo)))-uDt*.012; fo=max(fo,0.); fo+=(1.1-min(fo,1.1))*(1.-exp(-src*uDt*2.6));
-  float bu=mix(p.g,av.g,min(1.,uDt*3.5))*exp(-uDt*.21); bu+=(1.4-min(bu,1.4))*(1.-exp(-br*uFoamAmt*uDt*2.8));
+  float bu=mix(p.g,av.g,min(1.,uDt*3.5))*exp(-uDt*.18); bu+=(1.4-min(bu,1.4))*(1.-exp(-br*uFoamAmt*uDt*2.8));
   vec2 of=mix(p.ba,av.ba,min(1.,uDt*2.))*exp(-uDt*.30)-(uMain*uWind*.12-g*.35)*uDt;
   gl_FragColor=vec4(fo,bu,clamp(of,-2.5,2.5));
 }`.replace('void main(){', 'float sat01(float x){ return clamp(x,0.,1.); }\nvoid main(){');

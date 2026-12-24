@@ -7,7 +7,7 @@ const run = (w: any, s: number, f?: () => void) => { for (let t = 0; t < s; t +=
 const fish = (w: any, kg = 2, id: keyof typeof FISH = 'torsk') => { const i = w.spawnCatch({ fish: FISH[id], loot: null, mut: null, kg }, w.players.get(0), [0, 0.3, 0]); i.age = 1; return i; };
 const swing = (w: any) => { const p = w.players.get(0); p.tool = 'klubbe'; p.swingT = -9; w.cmd(0, { k: 'swing' }); };
 it('en stor fisk tåler flere slag, og siste slag mot hylla går i mål', () => {
-  const w = mk(), p = w.players.get(0), i = fish(w, 10); expect(i.left).toBe(2); p.p = [0, 0, 0.55]; p.yaw = 0; i.p = [0, 0.05, 0]; i.v = [0, 0, 0]; swing(w); expect(i.alive).toBe(true); expect(i.left).toBe(1);
+  const w = mk(), p = w.players.get(0), i = fish(w, 10); expect(i.left).toBe(3); i.left = 2; p.p = [0, 0, 0.55]; p.yaw = 0; i.p = [0, 0.05, 0]; i.v = [0, 0, 0]; swing(w); expect(i.alive).toBe(true); expect(i.left).toBe(1);
   i.p = [0, 0.05, 0]; i.v = [0, 0, 0]; swing(w); expect(i.alive).toBe(false); run(w, 1.5); expect(w.hold).toContain(i); expect(w.state().kjol[0].fish).toBe('torsk');
 });
 it('for mange slag gir fiskepudding, og tre av dem deler plass', () => {

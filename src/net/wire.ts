@@ -12,9 +12,9 @@ export class Unpacker {
     if (typeof d !== 'string' || d.length > 200000) return null;
     try {
       if (d[0] !== '#') return JSON.parse(d);
-      const h = d.indexOf('|'), [id, i, n] = d.slice(1, h).split('/'); const N = Number(n); if (!(N > 0 && N < 40)) return null;
+      const h = d.indexOf('|'), [id, i, n] = d.slice(1, h).split('/'); const N = Number(n), I = Number(i); if (!Number.isInteger(N) || !Number.isInteger(I) || N < 1 || N > 40 || I < 0 || I >= N) return null;
       if (this.parts.size > 20) this.parts.clear();
-      const a = this.parts.get(id!) ?? []; a[Number(i)] = d.slice(h + 1); this.parts.set(id!, a);
+      const a = this.parts.get(id!) ?? []; a[I] = d.slice(h + 1); this.parts.set(id!, a);
       if (Object.keys(a).length < N) return null; this.parts.delete(id!); return JSON.parse(a.join(''));
     } catch { return null; }
   }

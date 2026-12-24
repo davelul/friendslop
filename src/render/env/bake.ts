@@ -99,6 +99,28 @@ void main(){
   gl_FragColor=vec4(eq(st,.50,.26),eq(soft,.0,.26),1.-smoothstep(.02,.42,bub),eq(web,.42,.30));
 }`;
 
+// Det malte laget. R penselstrøk på langs av y: buede, spisse i endene, hvert med sin egen styrke, så en terskel tar bort hele strøk om gangen. G skumnett med runde hull, B melkeskyer i virvler, A finere nett. Jevnt fordelt fra 0 til 1.
+const BRUSH = NOISE_GLSL + /* glsl */`
+float eq(float x,float m,float s){ return .5+.5*tanh((x-m)/s); }
+// F1 delt på F2: 0 midt i cellen, 1 der to celler møtes. Kurvene rundt midten blir runde, aldri kantete
+float hull(vec2 p, vec2 per, float s){ vec3 v=vor(p,per,s); return v.x/max(v.y,1e-3); }
+// Ett strøk er en bunt av tynne fibre med myke kanter. Midten er sterkest, så terskelen først viser kjernen og så fibrene rundt
+float strok(vec2 q, vec2 f, float s, float tykk, float fib){
+  vec2 u=q*f, i=floor(u); float r=0.;
+  for(int y=-2;y<=2;y++) for(int x=-1;x<=1;x++){ vec2 c=i+vec2(x,y), k=mod(c,f), a=h22(k,s), b=h22(k,s+1.), e=h22(k,s+2.); vec2 d=u-c-a; float L=.70+.85*b.x, t=d.y/L; if(abs(t)>1.) continue;
+    float w=tykk*(.45+.75*b.y)*(1.-t*t)*mix(1.15,.60,t*.5+.5)+.012, dx=d.x-(e.x-.5)*.8*t*t-(e.y-.5)*.5*t, v=1.-abs(dx)/w; if(v<=0.) continue;
+    float n=pn(vec2((dx/w)*fib+a.x*31.,t*1.3+a.y*17.),vec2(4096.),s+3.)*.65+pn(vec2((dx/w)*fib*2.3+a.x*57.,t*2.1+a.y*29.),vec2(4096.),s+4.)*.35;
+    r=max(r,smoothstep(0.,1.,v)*smoothstep(-.55,.50,n)*(.45+.55*e.x)*smoothstep(1.,.75,abs(t))); }
+  return r;
+}
+void main(){
+  vec2 w=vec2(fbm(vUv*2.,vec2(2.),1.,2),fbm(vUv*2.,vec2(2.),9.,2)), w2=vec2(fbm((vUv+w*.08)*vec2(6.,4.),vec2(6.,4.),21.,2),fbm((vUv+w*.08)*vec2(6.,4.),vec2(6.,4.),29.,2));
+  vec2 q=vUv+w*vec2(.17,.05)+w2*vec2(.012,.004); float st=max(strok(q,vec2(6.,2.),40.,.40,3.4),strok(q+.31,vec2(11.,3.),50.,.34,2.2)*.9);
+  vec2 c=vUv+w*.12+w2*.040; float n1=hull(c*vec2(9.,6.),vec2(9.,6.),51.), n2=hull((c+w2*.02)*vec2(23.,15.),vec2(23.,15.),52.), n3=hull((c+w2*.015)*vec2(41.,29.),vec2(41.,29.),53.);
+  float m=fbm(vUv*vec2(3.,2.)+w*1.3+w2*.30,vec2(3.,2.),71.,4);
+  gl_FragColor=vec4(st,eq(n1*.74+n2*.26,.62,.20),eq(m,.0,.24),eq(n2*.66+n3*.34,.62,.20));
+}`;
+
 const ICE = NOISE_GLSL + /* glsl */`
 void main(){ vec2 w=vec2(fbm(vUv*9.,vec2(9.),1.,3),fbm(vUv*9.,vec2(9.),5.,3)); vec3 v=vor((vUv+w*.034)*11.,vec2(11.),7.);
  gl_FragColor=vec4(clamp((v.y-v.x)*1.4,0.,1.),v.z,fbm(vUv*24.,vec2(24.),15.,4)*.5+.5,1.); }`;
@@ -120,7 +142,7 @@ void main(){ vec3 p=vec3(vUv,uZ);
   gl_FragColor=vec4(pw,w2,clamp(lo*1.1+.5,0.,1.),1.); }`;
 
 const noColor = { colorSpace: THREE.NoColorSpace, depthBuffer: false, stencilBuffer: false } as const;
-export interface Textures { ripple: THREE.Texture; foam: THREE.Texture; ice: THREE.Texture; wisp: THREE.Texture; noise3: THREE.Texture }
+export interface Textures { ripple: THREE.Texture; foam: THREE.Texture; ice: THREE.Texture; wisp: THREE.Texture; brush: THREE.Texture; noise3: THREE.Texture }
 
 export function bakeTextures(r: THREE.WebGLRenderer, fs: FsPass): Textures {
   const aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
@@ -134,7 +156,7 @@ export function bakeTextures(r: THREE.WebGLRenderer, fs: FsPass): Textures {
   const m3 = fsMat(NOISE3, { uZ: { value: 0 } });
   for (let i = 0; i < n; i++) { m3.uniforms.uZ!.value = (i + 0.5) / n; fs.draw(r, m3, n3, i); }
   m3.dispose();
-  const out = { ripple: mk(RIPPLE, 512, THREE.HalfFloatType), foam: mk(FOAM, 512, THREE.UnsignedByteType), ice: mk(ICE, 512, THREE.UnsignedByteType), wisp: mk(WISP, 1024, THREE.UnsignedByteType), noise3: n3.texture };
+  const out = { ripple: mk(RIPPLE, 512, THREE.HalfFloatType), foam: mk(FOAM, 512, THREE.UnsignedByteType), ice: mk(ICE, 512, THREE.UnsignedByteType), wisp: mk(WISP, 1024, THREE.UnsignedByteType), brush: mk(BRUSH, 1024, THREE.UnsignedByteType), noise3: n3.texture };
   r.setRenderTarget(null);
   return out;
 }

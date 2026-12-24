@@ -68,12 +68,12 @@ export class Cards {
       case 'klask': {
         if (e.by !== me) { if (e.flat) this.toast(`${name(e.by)} laget fiskepudding`, 'rar'); break; }
         if (e.flat) { this.word('FISKEPUDDING!', 'ille'); break; } if (e.dead && !e.combo) { this.word(pick(['Den er død', 'Slutt', 'Hva har den gjort deg?', 'Mamma ser deg']), 'grå'); break; }
-        this.hits++; this.word(e.dead ? (e.air ? 'I LUFTA! GOD NATT' : pick(['GOD NATT!', 'KLASK!', 'SOV GODT!', 'FERDIG!', 'BOINK!'])) : e.air ? 'I LUFTA! +12 %' : `${pick(['KLASK', 'SMAKK', 'DUNK', 'SPLATT', 'BONK'])}!${e.left > 1 ? ` ${e.left} igjen` : ' En til'}`, e.dead ? 'bra' : ''); break;
+        this.hits++; this.word(e.dead ? (e.air ? `GOD NATT! +${e.pst ?? 12} %` : pick(['GOD NATT!', 'KLASK!', 'SOV GODT!', 'FERDIG!', 'BOINK!'])) : e.air ? `I LUFTA! +${e.pst ?? 12} %` : `${pick(['KLASK', 'SMAKK', 'DUNK', 'SPLATT', 'BONK'])}!${e.left > 1 ? ` ${e.left} igjen` : ' En til'}`, e.dead ? 'bra' : ''); break;
       }
       case 'sloyd': if (e.pid === me) { this.word(e.name, e.mul >= 1.3 ? 'bra' : 'ille'); this.toast(`Sløyd: pris ×${String(e.mul).replace('.', ',')}${e.kr > 0 ? `, +${kr(e.kr)}` : ''}${e.hit >= 0 ? `. ${name(e.hit)} fikk innvollene` : ''}`, e.mul >= 1.3 ? 'bra' : 'ille'); } else if (e.hit === me) this.word('INNVOLLER!', 'ille'); else this.toast(`${name(e.pid)} sløyde: ${e.name}`, 'rar'); break;
       case 'is': if (e.what === 'rømning') this.word('RØMNING!', 'ille'); break;
       case 'inkasso': if (e.what === 'kommer') this.sign('Kyst Inkasso AS', 'Han er med på turen. Han veier 95 kilo og tar betalt i fisk.', 'ille', 5500); break;
-      case 'beist': if (e.id === 'lokk' && e.what === 'avslort') this.sign('IKKE EN KAI', 'Full gass vekk, eller kast noe i gapet.', 'natt', 4200); else if (e.id === 'orm' && e.what === 'kommer') this.sign('Sjøormen', 'Den er sulten. Kast en fisk på sjøen.', 'natt', 4500); else if (e.id === 'lokk' && e.what === 'svelger') this.sign('Svelget', 'Slå på alt. Den er kilen.', 'natt', 4500); else if (e.what === 'kile') this.word(pick(['HIHI', 'HÆ-HÆ', 'IKKE DER', 'HO-HO']), 'bra'); else if (e.what === 'au') this.word('AU!', 'bra'); break;
+      case 'beist': if (e.what === 'kommer' || e.what === 'avslort' || e.what === 'svelger') this.toasts.replaceChildren(); if (e.id === 'lokk' && e.what === 'avslort') this.sign('IKKE EN KAI', 'Full gass vekk, eller kast noe i gapet.', 'natt', 4200); else if (e.id === 'orm' && e.what === 'kommer') this.sign('Sjøormen', 'Den er sulten. Kast en fisk på sjøen.', 'natt', 4500); else if (e.id === 'lokk' && e.what === 'svelger') this.sign('Svelget', 'Slå på alt. Den er kilen.', 'natt', 4500); else if (e.what === 'kile') this.word(pick(['HIHI', 'HÆ-HÆ', 'IKKE DER', 'HO-HO']), 'bra'); else if (e.what === 'au') this.word('AU!', 'bra'); break;
       case 'hurt': if (e.pid === me) this.hud.hurt(); break;
       case 'overboard': clearTimeout(this.bathT); this.bathT = window.setTimeout(() => this.toast(e.pid === me ? 'Du er i sjøen. Svøm mot båten' : `${name(e.pid)} gikk over bord`, 'ille'), 70); break; // verten sier selv fra når noen ble dyttet
       case 'climb': if (e.pid !== me) this.toast(`${name(e.pid)} er om bord igjen. Våt`, 'bra'); break;
@@ -87,15 +87,15 @@ export class Cards {
       case 'draug': if (e.what === 'kommer') this.toast('Tell hvor mange dere er', 'rar'); else if (e.what === 'avslort') this.sign('Draugen', 'Den der er ikke med oss. Klubb den.', 'natt', 3200); else if (e.what === 'grep') this.toast('Noe holder fast i noen', 'ille'); else this.toast('Draugen dro. Den tok det personlig', 'bra'); break;
       case 'kr': this.hud.coin((e.n > 0 ? '+' : '') + kr(e.n)); if (e.text) this.toast(`${e.text} ${e.n > 0 ? '+' : ''}${kr(e.n)}`, e.n >= 0 ? 'bra' : 'ille'); break;
       case 'toast': if (e.text.includes('på bading')) clearTimeout(this.bathT); this.toast(e.text, e.tone); break;
-      case 'utstyr': { const u = UPGRADES[e.id]; this.sign(u.name, `${e.pid === me ? 'Du' : name(e.pid)} åpnet kassa. ${u.good}${u.bad.startsWith('…') ? ' ' + u.bad.slice(2) : '. ' + u.bad}`, 'dag', 5200, 'vrak'); break; }
+      case 'utstyr': { const u = UPGRADES[e.id]; if (!e.funn) { this.toast(`${e.pid === me ? 'Du' : name(e.pid)} tok med ${u.name}`, 'bra'); break; } this.sign(u.name, `${e.pid === me ? 'Du' : name(e.pid)} åpnet kassa. ${u.good}${u.bad.startsWith('…') ? ' ' + u.bad.slice(2) : '. ' + u.bad}`, 'dag', 7000, 'vrak'); break; }
       case 'phase': this.phase(e.phase, g); break;
     }
   }
   private phase(p: string, g: GameState | null) {
     const r = REGIONS[g?.region ?? 0];
     if (p === 'dag') this.sign(g && g.overtime > 0 ? `Overtid ${g.overtime}` : r?.name ?? 'Ut på havet', `${g && g.overtime > 0 ? 'Dere kunne dratt hjem' : r?.sub ?? ''}${g ? `. Kvote ${kr(g.quota)}` : ''}`.replace('..', '.'), 'dag', 5000, 'sol');
-    else if (p === 'kveld') this.sign('Kveld', 'Til havn, eller bli ute mens prisen stiger?', 'kveld', 5500, 'kveld');
-    else if (p === 'natt') this.sign('Natt', 'Dobbel pris, og den stiger. Motoren høres langt ned.', 'natt', 5500, 'mane');
+    else if (p === 'kveld') this.sign('Kveld', 'Til havn, eller bli ute? Fisk tatt om natta er verdt det dobbelte.', 'kveld', 5500, 'kveld');
+    else if (p === 'natt') this.sign('Natt', 'Det dere fanger nå, er verdt det dobbelte. Motoren høres langt ned.', 'natt', 5500, 'mane');
     else { this.signs.replaceChildren(); this.tin.replaceChildren(); this.mid.replaceChildren(); }
   }
 }

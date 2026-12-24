@@ -29,7 +29,7 @@ export const REGION_LOOK: RegionLook[] = [
   { day: {}, night: {}, cover: 0.5, cloudScale: 1, fog: 1, aurora: 0.55, sunMax: 54, rip: 1, foam: 1.05, patch: 0.5 },
   // Grådighetsbanken: åpent hav, flaskegrønt og stålblått under tunge skyer med gulskjær
   {
-    day: { zen: ['#2a5f98', 0.45], mid: ['#8fb4b8', 0.45], hor: ['#f2e6bc', 0.5], cloud: ['#fff0cc', 0.4], shade: ['#6d8296', 0.55], deep: ['#032a22', 0.7], water: ['#0c7058', 0.6], shal: ['#3fd694', 0.55], hemiG: ['#3f7a5c', 0.5], glow: ['#ffd468', 0.4] },
+    day: { zen: ['#2a5f98', 0.45], mid: ['#8fb4b8', 0.45], hor: ['#f2e6bc', 0.5], cloud: ['#fff0cc', 0.4], shade: ['#6d8296', 0.55], deep: ['#032a22', 0.7], water: ['#0c7058', 0.6], shal: ['#3fd6aa', 0.55], hemiG: ['#3f7a5c', 0.5], glow: ['#ffd468', 0.4] },
     night: { hor: ['#2f5a5c', 0.55], water: ['#062e2a', 0.6], shal: ['#1c9a78', 0.6], mid: ['#0c2a3c', 0.5] },
     cover: 0.62, cloudScale: 1.25, fog: 1.25, aurora: 0.7, sunMax: 44, rip: 1.2, foam: 1.1, patch: 0.7,
   },

@@ -10,7 +10,11 @@ function atlas() {
   const blob = (x: number, y: number, R: number, a: number, soft = 0) => { const q = g.createRadialGradient(x, y, R * soft, x, y, R); q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, R * 2, R * 2); };
   const gauss = () => (r.next() + r.next() + r.next() - 1.5) / 1.5;
   cell(0, () => { for (let i = 0; i < 70; i++) { const a = r.range(0, 6.3), d = Math.sqrt(r.next()) * 78; blob(Math.cos(a) * d, Math.sin(a) * d, r.range(14, 40), 0.22, 0.2); } });
-  cell(1, () => { for (let i = 0; i < 34; i++) blob(gauss() * 62, gauss() * 52, r.range(22, 50), 0.075); g.fillStyle = '#fff'; for (let i = 0; i < 1900; i++) { const x = gauss() * 118, y = gauss() * 104, R = Math.pow(r.next(), 8) * 2.6 + 0.45; g.globalAlpha = r.range(0.4, 1); g.beginPath(); g.ellipse(x, y, R, R * r.range(0.6, 1.5), r.range(0, 3), 0, 7); g.fill(); } g.globalAlpha = 1; });
+  cell(1, () => { // en klatt med tydelig kant, noen fingre ut fra den og få, store dråper ytterst
+    for (let i = 0; i < 30; i++) blob(gauss() * 50, gauss() * 40, r.range(12, 32), 0.26, 0.4); g.fillStyle = '#fff';
+    for (let i = 0; i < 34; i++) { const a = r.range(0, 6.3), b = a + r.range(-0.35, 0.35), l = r.range(40, 96), n = 5 + Math.floor(l / 9), w = r.range(2.2, 6); // hver finger er en rad dråper som blir tynnere og slipper taket
+      for (let k = 0; k < n; k++) { const u = k / (n - 1), d = 16 + (l - 16) * u, c = a + (b - a) * u, R = w * (1 - 0.72 * u) * r.range(0.75, 1.2); g.globalAlpha = r.range(0.6, 0.95) * (1 - 0.35 * u); g.beginPath(); g.ellipse(Math.cos(c) * d + gauss() * 2.5, Math.sin(c) * d + gauss() * 2.5, (l / n) * (0.75 - 0.35 * u), R, c, 0, 7); g.fill(); } }
+    for (let i = 0; i < 90; i++) { const x = gauss() * 116, y = gauss() * 104, R = Math.pow(r.next(), 3) * 5 + 1.3; g.globalAlpha = r.range(0.55, 1); g.beginPath(); g.ellipse(x, y, R, R * r.range(0.6, 1.4), r.range(0, 3), 0, 7); g.fill(); } g.globalAlpha = 1; });
   cell(2, () => { blob(0, 0, 100, 1, 0.62); });
   cell(3, () => { for (let i = 0; i < 46; i++) { const a = r.range(0, 6.3), d = Math.sqrt(r.next()) * 62; blob(Math.cos(a) * d, Math.sin(a) * d, r.range(26, 54), 0.42, 0.55); } });
   cell(4, () => { for (let i = 0; i < 260; i++) { const a = r.range(0, 6.3), d = 98 + gauss() * 13; blob(Math.cos(a) * d, Math.sin(a) * d, r.range(3, 13), 0.5, 0.3); } });
@@ -25,16 +29,18 @@ let sheet: THREE.Texture | null = null; // deles av alle, tegnes én gang
 
 const PV = /* glsl */`
 attribute vec4 aPos,aVel,aCol,aMis; varying vec2 vT; varying vec4 vC; varying float vK; varying vec2 vQ;
-uniform vec3 uLit; uniform float uFogK;
+uniform vec3 uLit,uKV; uniform float uFogK;
 void main(){
-  vec4 v=viewMatrix*vec4(aPos.xyz,1.); vec2 q=position.xy; vec2 ax=vec2(1.,0.); float st=aMis.y;
+  vec4 v=viewMatrix*vec4(aPos.xyz,1.); vec2 q=position.xy; float sz=aVel.w==2.?min(aPos.w,-v.z*.0045):aPos.w; vec2 ax=vec2(1.,0.); float st=aMis.y;
   if(st>0.){ vec3 vv=mat3(viewMatrix)*aVel.xyz; float L=length(vv.xy); ax=L>1e-3?vv.xy/L:ax; q.x*=1.+min(L*st,7.); } else { float c=cos(aMis.x),s=sin(aMis.x); ax=vec2(c,s); }
-  v.xy+=(ax*q.x+vec2(-ax.y,ax.x)*q.y)*aPos.w; v.z+=min(aPos.w*.4,.6);
-  gl_Position=projectionMatrix*v; float k=aVel.w; vec2 cell=vec2(mod(k,4.),1.-floor(k/4.)); vT=(cell+position.xy*.496+.5)*vec2(.25,.5); vQ=position.xy; vK=k;
-  float soft=(k==1.||k>5.5)?aPos.w:0.; float near=smoothstep(.15+soft*.7,.9+soft*6.5,-v.z); vC=vec4(mix(uLit,vec3(1.),aMis.w)*aCol.rgb,aCol.a*near); vC.a*=exp(-pow(v.z*uFogK,2.)); vK=aMis.z;
+  v.xy+=(ax*q.x+vec2(-ax.y,ax.x)*q.y)*sz; float k=aVel.w, dyp=k==2.?.02:min(min(aPos.w*(.6-v.z*.35),-v.z*.3),2.5);
+  gl_Position=projectionMatrix*v; vec4 fr=projectionMatrix*vec4(v.xy,v.z+dyp,1.); gl_Position.z=fr.z/max(fr.w,.01)*gl_Position.w; // bare dybden flyttes fram, så vannflata ikke kutter flakene i en rett strek
+  vec2 cell=vec2(mod(k,4.),1.-floor(k/4.)); vT=(cell+position.xy*.496+.5)*vec2(.25,.5); vQ=vec2(dot(ax*position.x+vec2(-ax.y,ax.x)*position.y,uKV.xy),max(-uKV.z,0.)); vK=k; // lyset kommer fra sola eller månen, og skinner gjennom når den står bak
+  float soft=(k==1.||k>5.5)?aPos.w:0.; float near=k==2.&&aMis.z<.5?smoothstep(.5,2.5,-v.z):smoothstep(.15+soft*.7,.9+soft*3.4,-v.z); vC=vec4(mix(uLit,vec3(1.),aMis.w)*aCol.rgb,aCol.a*near); vC.a*=exp(-pow(v.z*uFogK,2.)); vK=aMis.z;
 }`;
 const PF = /* glsl */`uniform sampler2D uT; varying vec2 vT; varying vec4 vC; varying float vK; varying vec2 vQ;
-void main(){ float a=texture2D(uT,vT).a*vC.a; if(a<.004) discard; vec3 c=vC.rgb*mix(1.,.78+.3*vQ.y,1.-vK); gl_FragColor=vec4(c*a,a*(1.-vK)); }`;
+void main(){ float tk=texture2D(uT,vT).a, a=tk*vC.a; if(a<.004) discard; // to toner: skyggeside i sjøens farge, lysside mot sola, og tynne kanter som lyser i motlys
+  float ly=smoothstep(.28,.74,.50+.46*vQ.x+(.5-tk)*.30+vQ.y*vQ.y*(1.-tk)*.9); vec3 c=vC.rgb*mix(vec3(1.),mix(vec3(.50,.70,.76),vec3(1.02),ly),1.-vK); gl_FragColor=vec4(c*a,a*(1.-vK)); }`;
 
 /** Fast basseng med partikler. Ingen allokeringer etter oppstart. add=1 gir selvlysende. */
 export class Particles {
@@ -46,7 +52,7 @@ export class Particles {
     const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.attrs = [this.px, this.vel, this.col, this.mis].map((a) => { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); return b; });
     ['aPos', 'aVel', 'aCol', 'aMis'].forEach((k, i) => g.setAttribute(k, this.attrs[i]!)); g.instanceCount = 0;
-    this.mat = rawMat({ vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: (sheet ??= atlas()) }, uLit: { value: new THREE.Color(1, 1, 1) }, uFogK: { value: 0 } } });
+    this.mat = rawMat({ vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: (sheet ??= atlas()) }, uLit: { value: new THREE.Color(1, 1, 1) }, uKV: { value: new THREE.Vector3(0, 1, 0) }, uFogK: { value: 0 } } });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.name = 'partikler';
   }
   /** kind: rute i arket. grow: størrelse/s. drag 1/s. grav m/s². stretch: strekk med farten. add 0..1 */
@@ -92,7 +98,7 @@ export class Rain {
       vertexShader: /* glsl */`attribute vec4 h; uniform float uT; varying vec2 vP; varying float vL,vA; ${WAVE_GLSL}${ROGUE_GLSL} void main(){ float ph=uT*2.6+h.w*7.; float cyc=floor(ph); vL=fract(ph); vec2 q=fract(h.xy+vec2(cyc*.618,cyc*.383)+h.zw*.37); 
         vec2 r=(q-.5)*24.; r+=cameraPosition.xz; vec3 p=vec3(r.x,0.,r.y)+waveD(r); if(uRh>0.) p.y+=rogueH(rogueS(r,0.));
         vec3 s=normalize(cross(vec3(0.,1.,0.),cameraPosition-p)); float d=distance(p,cameraPosition); float sz=(.022+.028*h.z); p+=s*position.x*sz*(.6+vL)+vec3(0.,1.,0.)*(position.y*.5+.42)*sz*1.7*sin(vL*2.6+.3); vP=position.xy; vA=smoothstep(12.,6.,d)*smoothstep(.7,1.6,d); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-      fragmentShader: /* glsl */`uniform vec3 uC; uniform float uA; varying vec2 vP; varying float vL,vA; void main(){ float y=vP.y*.5+.5; float crown=smoothstep(.22,.0,abs(abs(vP.x)-(.28+y*.6)))*smoothstep(1.,.5,y); float drop=smoothstep(.17,.05,length(vec2(vP.x,(vP.y-.45)*.8))); gl_FragColor=vec4(uC*uA*vA*(crown*.28+drop)*(1.-vL)*1.5,1.); }`,
+      fragmentShader: /* glsl */`uniform vec3 uC; uniform float uA; varying vec2 vP; varying float vL,vA; void main(){ float y=vP.y*.5+.5; float crown=smoothstep(.75,.0,length(vec2(vP.x,(vP.y+.55)*1.9))); float drop=smoothstep(.20,.05,length(vec2(vP.x,(vP.y-.45)*.8))); gl_FragColor=vec4(uC*uA*vA*(crown*.28+drop)*(1.-vL)*1.5,1.); }`,
     });
     this.rm = new THREE.Mesh(this.rg, rm); this.sm = new THREE.Mesh(this.sg, sm); for (const m of [this.rm, this.sm]) { m.frustumCulled = false; m.renderOrder = 8; this.group.add(m); }
   }

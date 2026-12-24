@@ -19,14 +19,15 @@ const backdrop = new World(20261224, true); backdrop.join(0, meta.profile, 'bak'
 const stage = new Stage(canvas, backdrop.seed, meta.settings.quality); audio.setVolume(meta.settings.volume);
 
 const ui = new Ui(uiRoot, {
-  solo: () => { solo = true; begin(new HostSession(meta.profile, clientKey(), true, { open: () => {}, error: fail })); session!.cmd({ k: 'start' }); go('spill'); lock(); },
-  host: () => { solo = false; go('kobler', 'Gjør klar båten ...'); begin(new HostSession(meta.profile, clientKey(), false, { open: () => { if (mode === 'kobler') go('lobby'); }, error: fail })); },
+  solo: () => { solo = true; begin(vert(meta.profile, clientKey(), true, { open: () => {}, error: fail })); session!.cmd({ k: 'start' }); go('spill'); lock(); },
+  host: () => { solo = false; go('kobler', 'Gjør klar båten ...'); begin(vert(meta.profile, clientKey(), false, { open: () => { if (mode === 'kobler') go('lobby'); }, error: fail })); },
   join: (c) => join(c),
   leave: () => leave(), cmd: (c) => { audio.unlock(); session?.cmd(c); if (c.k === 'start' || c.k === 'again') lock(); },
   profile: (p) => { meta.profile = p; saveMeta(meta); },
   settings: (s) => { const q = s.quality !== stage.quality; meta.settings = s; saveMeta(meta); audio.setVolume(s.volume); if (q) stage.setQuality(s.quality); }, resume: () => lock(),
 }, meta);
 
+function vert(...a: ConstructorParameters<typeof HostSession>) { const s = new HostSession(...a); s.world.brygge = !new URLSearchParams(location.search).has('rett'); return s; } // ?rett hopper over brygga
 function go(m: typeof mode, text?: string) { mode = m; ui.screen(m, text ? { text } : undefined); }
 function begin(s: Session) { session?.close(); session = s; lp = s.me >= 0 ? new LocalPlayer(s.me) : null; lastLeg = -1; recorded = false; runKr = -1; phaseSeen = ''; stage.clear(); audio.unlock(); }
 function join(c: string) { const code = cleanCode(c); if (code.length !== 5) { ui.error('Romkoden har fem bokstaver.'); return; } solo = false; go('kobler', `Ror mot ${code} ...`); begin(new JoinSession(code, meta.profile, clientKey(), { ready: () => { lp = new LocalPlayer(session!.me); go('lobby'); }, error: fail })); }
@@ -35,7 +36,7 @@ function fail(t: string) { session?.close(); session = null; lp = null; stage.cl
 function lock() { audio.unlock(); if (navigator.webdriver) return; /* automatiske prøver skal aldri ta den ekte musa */ try { const p = canvas.requestPointerLock() as unknown as Promise<void> | undefined; p?.catch?.(() => {}); } catch { /* noen nettlesere krever et nytt klikk */ } }
 const locked = () => document.pointerLockElement === canvas || test;
 const test = new URLSearchParams(location.search).has('test');
-const running = () => { const p = session?.g?.phase; return p === 'dag' || p === 'kveld' || p === 'natt'; };
+const running = () => { const p = session?.g?.phase; return p === 'dag' || p === 'kveld' || p === 'natt' || p === 'brygge'; };
 
 document.addEventListener('pointerlockchange', () => { if (!locked()) { keys.clear(); if (lp) lp.use = false; holdE = false; } if (mode === 'spill' && running()) ui.paused(!locked()); });
 canvas.addEventListener('click', () => { if (mode === 'spill' && running() && !locked()) lock(); });
@@ -47,11 +48,12 @@ document.addEventListener('wheel', (e) => { if (lp && locked() && running()) { c
 function primary(down: boolean) {
   if (!lp) return; if (!down) { lp.use = false; return; } const me = lastSnap?.pl.find((p) => p.id === lp!.me); if (lastSnap?.dr?.grab && lastSnap.dr.victim === lp.me) { session!.cmd({ k: 'swing' }); return; } if (!me || lp.body.down > 0) return;
   if (me.gut) { lp.use = true; return; } if (me.carry && me.mode !== 'maake') { flush(); session!.cmd({ k: 'throw' }); return; } if (me.helm) return;
-  if (lp.tool === 'stang' && me.mode === 'dekk') { lp.use = true; return; } flush(); session!.cmd({ k: 'swing' });
+  if (lp.tool === 'stang' && (me.mode === 'dekk' || me.mode === 'land')) { lp.use = true; return; } flush(); session!.cmd({ k: 'swing' });
 }
 const flush = () => { const p = lp?.packet(1); if (p) session?.input(p); };
 document.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).tagName === 'INPUT' || !lp || !session || !running() || !locked()) return; if (['Space', 'Tab', 'KeyF', 'Digit1', 'Digit2', 'Digit3'].includes(e.code)) e.preventDefault(); if (e.repeat) return; keys.add(e.code);
+  const svar = acts.find((a) => a.cmd.k === 'valg' && e.code === 'Digit' + a.key); if (svar) { session.cmd(svar.cmd); return; }
   if (e.code === 'Digit1') lp.tool = 'stang'; else if (e.code === 'Digit2') lp.tool = 'oese'; else if (e.code === 'Digit3') lp.tool = 'klubbe';
   else if (e.code === 'KeyG') session.cmd({ k: 'honk' }); else if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'KeyQ' || e.code === 'KeyR') { const k = e.code[3]!; const a = acts.find((x) => x.key === k); if (a) { flush(); session.cmd(a.cmd); if (a.hold) { holdE = true; holdT = 0.14; } } else if (k === 'Q') session.cmd({ k: 'drop' }); }
 });
@@ -79,9 +81,9 @@ function step(dt: number) {
     if (session) lastSnap = null; for (let a = dt; a > 0; a -= 1 / 60) backdrop.step(Math.min(a, 1 / 60)); backdrop.takeEvents(); backdrop.takeOrders(); backdrop.missionOut = []; backdrop.boat.hull = 1; const b = backdrop.snapshot(), bg = backdropState; stage.frame(b, bg, 0, null, dt, 0);
     audio.update({ s: b, g: bg, me: 0, ear: stage.eyeW, earYaw: 0, line: null, reeling: false, underwater: false, menu: true }, dt); return;
   }
-  lastSnap = s; for (const o of session.orders.splice(0)) lp.order(o);
+  lastSnap = s; { const q = session.orders.splice(0); q.forEach((o, i) => lp!.order(q.length > 4 && i < q.length - 2 && !o.p ? { ...o, push: undefined } : o)); } // fanen har sovet: ikke ta igjen alle dyttene på en gang
   if (mode === 'lobby' || mode === 'kobler') { if (g.phase !== 'lobby') { go('spill'); if (!locked()) ui.paused(true); } else { if (mode === 'kobler' && !solo && session.code) go('lobby'); ui.lobby({ code: session.code, link: session.code ? `${location.origin}${location.pathname}#${session.code}` : null, g, me: lp.me }); } }
-  if (g.phase !== phaseSeen) { const was = phaseSeen; phaseSeen = g.phase; if (!running()) { document.exitPointerLock?.(); keys.clear(); lp.use = false; ui.paused(false); } else if (['', 'havn', 'lobby', 'tap', 'seier'].includes(was)) { recorded = false; if (mode === 'spill' && !locked()) { lock(); setTimeout(() => { if (running() && !locked()) ui.paused(true); }, 350); } } }
+  if (g.phase !== phaseSeen) { const was = phaseSeen; phaseSeen = g.phase; if (!running()) { document.exitPointerLock?.(); keys.clear(); lp.use = false; ui.paused(false); } else if (['', 'havn', 'lobby', 'tap', 'seier', 'brygge'].includes(was)) { recorded = false; if (mode === 'spill' && !locked()) { lock(); setTimeout(() => { if (running() && !locked()) ui.paused(true); }, 350); } } }
   if (g.leg !== lastLeg) { if (g.leg < lastLeg) runKr = -1; lastLeg = g.leg; }
   if ((g.phase === 'tap' || g.phase === 'seier') && !recorded) { recorded = true; if (runKr < 0) meta.runs++; if (g.phase === 'seier') meta.wins++; meta.earned += Math.max(0, g.earned - Math.max(0, runKr)); runKr = g.phase === 'tap' ? -1 : g.earned; /* overtid etter seier er samme tur */ meta.bestKr = Math.max(meta.bestKr, g.earned); saveMeta(meta); }
   const me = s.pl.find((p) => p.id === lp!.me); const b = lp.body, helm = !!me?.helm, k = (c: string) => (keys.has(c) ? 1 : 0), fwd = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), str = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
@@ -96,7 +98,7 @@ function step(dt: number) {
   acts = running() ? actions(lp, s, g, stage.look, stage.eyeW, canDock) : []; if (holdE) { holdT -= dt; const a = acts.find((x) => x.key === 'E' && x.hold); if (!a) holdE = false; else if (holdT <= 0) { holdT = 0.14; session.cmd(a.cmd); } }
   const yawW = b.yaw + (b.mode === 'dekk' ? qheading(s.boat.q) : 0), at = stage.eyeW, brg = Math.atan2(-(0 - at[0]), -(0 - at[2])), earU = at[1] < stage.water(at[0], at[2], s) - 0.05;
   let kg = s.hk ?? 0; for (const i of s.it) if (i.frame === 'b') kg += i.kg; for (const p of s.pl) if (p.mode === 'dekk') kg += 70;
-  if (mode === 'spill') ui.hud({ me: lp.me, s, g, pl: { ...(me ?? s.pl[0]!), tool: lp.tool }, line, draug: s.dr, prompt: acts.map((a) => ({ key: a.key, text: a.text })), mission: session.mission, knife: lp.knife?.v ?? null, turn: turnOf(line, yawW, at), carryText: carryText(carry), carryKr: carry?.value ?? 0, heading: -yawW, wave: waveIn(s, yawW), harborBearing: wrapAngle(yawW - brg), harborDist: Math.hypot(at[0], at[2]), sonar: helm ? g.spots.map((x) => ({ a: wrapAngle(qheading(s.boat.q) - Math.atan2(-(x.p[0] - s.boat.p[0]), -(x.p[2] - s.boat.p[2]))), d: Math.hypot(x.p[0] - s.boat.p[0], x.p[2] - s.boat.p[2]), kind: x.kind })) : null, field: running() && !!g.departed && speed < 3 && b.mode === 'dekk' ? fieldText(g, s) : null, weight: kg, ping: session.ping, canDock, locked: locked() || !running() });
+  if (mode === 'spill') ui.hud({ me: lp.me, s, g, pl: { ...(me ?? s.pl[0]!), tool: lp.tool }, line, draug: s.dr, prompt: acts.map((a) => ({ key: a.key, text: a.text })), mission: session.mission, knife: lp.knife?.v ?? null, code: solo ? null : session.code, turn: turnOf(line, yawW, at), carryText: carryText(carry), carryKr: carry?.value ?? 0, heading: -yawW, wave: waveIn(s, yawW), harborBearing: wrapAngle(yawW - brg), harborDist: Math.hypot(at[0], at[2]), sonar: helm ? g.spots.map((x) => ({ a: wrapAngle(qheading(s.boat.q) - Math.atan2(-(x.p[0] - s.boat.p[0]), -(x.p[2] - s.boat.p[2]))), d: Math.hypot(x.p[0] - s.boat.p[0], x.p[2] - s.boat.p[2]), kind: x.kind })) : null, field: running() && !!g.departed && speed < 3 && b.mode === 'dekk' ? fieldText(g, s) : null, weight: kg, ping: session.ping, canDock, locked: locked() || !running() });
   for (const e of session.events.splice(0)) onEvent(e, s);
   audio.update({ s, g, me: lp.me, ear: at, earYaw: yawW, line, reeling: lp.use, underwater: earU, menu: mode !== 'spill' }, dt);
 }

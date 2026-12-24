@@ -2,7 +2,7 @@
 import { launch } from './trygg.mjs';
 const b = await launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 const seen = new Set(); p.on('pageerror', (e) => console.log('PAGEERROR', e.stack?.slice(0, 500))); p.on('console', (m) => { if (m.type() === 'error' && !seen.has(m.text())) { seen.add(m.text()); console.log(m.text().slice(0, 300)); } });
-await p.goto((process.argv[2] ?? 'http://127.0.0.1:5191/') + '?test'); await p.waitForFunction(() => window.sh?.stage); await p.getByText('Spill alene').first().evaluate((e) => e.click()); await p.waitForTimeout(500);
+await p.goto((process.argv[2] ?? 'http://127.0.0.1:5191/') + '?test&rett'); await p.waitForFunction(() => window.sh?.stage); await p.getByText('Spill alene').first().evaluate((e) => e.click()); await p.waitForTimeout(500);
 const shot = (n) => p.screenshot({ path: `shots/ting-${n}.png` }), ev = (f, a) => p.evaluate(f, a), wait = (t) => p.waitForTimeout(t);
 await ev(() => { const w = sh.session.world; w.boat.p = [0, 0, -140]; w.departed = true; w.evT = 1e9; w.crateT = 1e9; sh.lp.body.yaw = 0; });
 const brott = (h) => ev((h) => { const w = sh.session.world, b = w.boat; const q = b.q, r = [1 - 2 * (q[1] * q[1] + q[2] * q[2]), 2 * (q[0] * q[2] - q[1] * q[3])], dx = r[0], dz = r[1]; w.setRogue({ dx, dz, d: dx * b.p[0] + dz * b.p[2] - 40, c: -dz * b.p[0] + dx * b.p[2], h }); sh.lp.body.yaw = Math.PI / 2; sh.lp.body.pitch = 0.05; }, h);

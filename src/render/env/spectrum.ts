@@ -10,7 +10,7 @@ import type { Quality } from '../api';
  */
 const TILE = [59.3, 13.1, 2.87], BAND: [number, number][] = [[3.2, 21], [0.6, 3.2], [0.03, 0.6]], TURN = [0, 0.62, -1.13];
 /** Stigning (rms) i hvert felt ved sjøgang 1 og vind 1, spredning rundt vinden (høy = samlet), og hvor spisse kammene er. */
-const STEEP = [0.18, 0.19, 0.13], FOCUS = [3.5, 1.6, 0.8], CHOP = [1.25, 1.35, 1.1];
+const STEEP = [0.185, 0.165, 0.10], FOCUS = [3.5, 1.6, 0.8], CHOP = [1.25, 1.35, 1.1];
 const PERIOD = 400; // alt gjentar seg etter så mange sekunder, så regnestykket aldri mister presisjon
 
 const COMMON = /* glsl */`
@@ -20,7 +20,7 @@ ivec3 cell(){ ivec2 p=ivec2(gl_FragCoord.xy); int n=int(uN); return ivec3(p.x%n,
 vec2 kOf(ivec2 c, float L){ int n=int(uN); return vec2(c.x<n/2?c.x:c.x-n, c.y<n/2?c.y:c.y-n)*TAU/L; }`;
 const INIT = NOISE_GLSL + COMMON + /* glsl */`
 uniform vec4 uBand[3]; uniform vec3 uFocus,uNorm; uniform float uSeed;
-float P(vec2 k, int i){ float l=length(k); vec4 b=uBand[i]; if(l<1e-4) return 0.; float w=smoothstep(b.x*.85,b.x*1.18,l)*smoothstep(b.y*1.15,b.y*.8,l); float c=max(.5+.5*dot(k/l,b.zw),1e-6), q=l*l; return w/(q*q)*(pow(c,2.*uFocus[i])+.02); } // c må aldri bli negativ: én NaN her blir til et helt hav av NaN etter FFT
+float P(vec2 k, int i){ float l=length(k); vec4 b=uBand[i]; if(l<1e-4) return 0.; float w=smoothstep(b.x*.85,b.x*1.18,l)*smoothstep(b.y*1.15,b.y*.8,l); float c=max(.5+.5*dot(k/l,b.zw),1e-6), q=l*l; return w/(q*q)*(i>0?b.x/l:1.)*(pow(c,2.*uFocus[i])+.02); } // de to minste feltene har lite av det aller fineste, så flata får store, rolige former // c må aldri bli negativ: én NaN her blir til et helt hav av NaN etter FFT
 vec2 g(ivec2 c, int i){ vec2 u=max(h22(vec2(c),uSeed+float(i)*7.),vec2(1e-6,0.)); return sqrt(-log(u.x))*vec2(cos(TAU*u.y),sin(TAU*u.y)); }
 void main(){ ivec3 c=cell(); int n=int(uN); vec2 k=kOf(c.xy,uTile[c.z]); ivec2 m=ivec2((n-c.x)%n,(n-c.y)%n); 
   if(c.x==n/2||c.y==n/2){ gl_FragColor=vec4(0.); return; }
@@ -74,7 +74,7 @@ export class Spectrum {
     const u = this.init.uniforms, N = this.n, a = Math.atan2(dz, dx), T = Math.PI * 2; u.uSeed!.value = 1 + (seed % 97); this.stale = true;
     TILE.forEach((L, i) => { // regner ut hvor mye stigning rutenettet faktisk får med seg, så alle kvaliteter blir like bratte
       const [lo, hi] = BAND[i]!, x = Math.cos(a - TURN[i]!), z = Math.sin(a - TURN[i]!), kmax = Math.min(T / lo, (Math.PI * N) / L * 0.92), _ = this.topp.setComponent(i, kmax), b = (u.uBand!.value as THREE.Vector4[])[i]!.set(T / hi, kmax, x, z), ss = (p: number, q: number, v: number) => { const t = Math.min(1, Math.max(0, (v - p) / (q - p))); return t * t * (3 - 2 * t); };
-      let s = 0; for (let j = -N / 2 + 1; j < N / 2; j++) for (let k = -N / 2 + 1; k < N / 2; k++) { const kx = (k * T) / L, kz = (j * T) / L, l = Math.hypot(kx, kz); if (l < b.x * 0.8 || l > b.y * 1.2) continue; const w = ss(b.x * 0.85, b.x * 1.18, l) * (1 - ss(b.y * 0.8, b.y * 1.15, l)); s += w * l ** -2 * (Math.pow(0.5 + (0.5 * (kx * x + kz * z)) / l, 2 * FOCUS[i]!) + 0.02); }
+      let s = 0; for (let j = -N / 2 + 1; j < N / 2; j++) for (let k = -N / 2 + 1; k < N / 2; k++) { const kx = (k * T) / L, kz = (j * T) / L, l = Math.hypot(kx, kz); if (l < b.x * 0.8 || l > b.y * 1.2) continue; const w = ss(b.x * 0.85, b.x * 1.18, l) * (1 - ss(b.y * 0.8, b.y * 1.15, l)); s += w * l ** -2 * (i ? b.x / l : 1) * (Math.pow(0.5 + (0.5 * (kx * x + kz * z)) / l, 2 * FOCUS[i]!) + 0.02); }
       (u.uNorm!.value as THREE.Vector3).setComponent(i, STEEP[i]! / Math.sqrt(2 * s)); });
   }
   update(r: THREE.WebGLRenderer, fs: FsPass, t: number) {

@@ -77,6 +77,18 @@ export interface HandsModel {   // førstepersons-hender, egen scene
     throttle?: number;       // -1..1, gasspådraget når man står ved roret
     speed: number; night: number; hidden: boolean }, dt: number, t: number): void;
 }
+/** Selmer, selen som kjøper fisken og eier båten. Står på brygga i alle havnene. */
+export interface SelmerPose {
+  talk: number;        // 0..1 hvor åpen munnen er akkurat nå
+  mood: 'rolig' | 'glad' | 'sur' | 'sjokk';
+  look: Vec3 | null;   // verden: den han ser på og snur seg mot. null: han kikker utover selv
+  point: Vec3 | null;  // verden: det han peker på med luffen
+  hitN: number;        // teller, øker når noen slår ham
+  kastN: number;       // teller, øker når han slenger en fisk ut på brygga
+  slagN: number;       // teller, øker når han slår tilbake
+  spisN: number;       // teller, øker når han fanger en fisk i munnen og svelger
+}
+export interface SelmerModel { group: THREE.Group; update(o: SelmerPose, dt: number, t: number): void }
 export interface Models {
   makeBoat(kind: BoatKind): BoatModel;
   makePlayer(): PlayerModel;
@@ -89,6 +101,7 @@ export interface Models {
   makeLoot(id: LootId): { group: THREE.Group; update(o: { fuse?: number; t: number }): void };
   makeHands(): HandsModel;
   makeBobber(): THREE.Group;
-  makeHarbor(region: number): { group: THREE.Group; update(dt: number, t: number, night: number): void };
+  /** selmer oppdateres av klienten hvert bilde. fortoyning er tauene til båten, skjules når de drar. */
+  makeHarbor(region: number): { group: THREE.Group; update(dt: number, t: number, night: number): void; selmer?: SelmerModel; fortoyning?: THREE.Object3D };
   makeSpotMarker(kind: 'fisk' | 'vrak'): { group: THREE.Group; update(dt: number, t: number): void };
 }

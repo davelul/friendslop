@@ -1,4 +1,4 @@
-import { halfWidth, insideHull } from './boats';
+import { halfWidth, insideHull, rundt } from './boats';
 import { add, clamp, dist, dot, norm, scale, sub, type Vec3 } from './math';
 import { boardingPoint, floorAt, pushOutBoxes } from './player';
 import type { InkassoSnap } from './types';
@@ -45,7 +45,7 @@ export class Inkasso {
       if (this.walk(this.goal, 0.9, dt) < 0.25 || r.chance(dt * 0.1)) { this.goal = null; this.idle = r.range(2, 6); const v = w.alive.find((p) => p.mode === 'dekk'); if (v) this.yaw = Math.atan2(-(v.p[0] - this.p[0]), -(v.p[2] - this.p[2])); }
     }
   }
-  private walk(g: Vec3, sp: number, dt: number) { const v = sub(g, this.p), l = Math.hypot(v[0], v[2]); if (l > 0.1) { this.p[0] += (v[0] / l) * sp * dt; this.p[2] += (v[2] / l) * sp * dt; this.yaw = Math.atan2(-v[0], -v[2]); this.speed = sp; } return l; }
+  private walk(g: Vec3, sp: number, dt: number) { const v = sub(g, this.p), l = Math.hypot(v[0], v[2]); if (l > 0.1) { const u = sub(rundt(this.w.boat.def, this.p, g), this.p), m = Math.hypot(u[0], u[2]) || 1; this.p[0] += (u[0] / m) * sp * dt; this.p[2] += (u[2] / m) * sp * dt; this.yaw = Math.atan2(-u[0], -u[2]); this.speed = sp; } return l; }
   private overboard(fee: boolean) {
     const w = this.w, b = w.boat; this.p = b.toWorld(this.p); this.frame = 'w'; this.t = 0; this.v = [...b.v]; this.down = 0; this.grab = false; w.emit({ k: 'splash', p: this.p, big: 2.8 });
     if (fee && this.fees < 4) { this.fees++; w.payDebt(-40); w.emit({ k: 'inkasso', what: 'plask', text: '' }); w.toast('PLASK! Badegebyr: 40 kr. Verdt hver krone', 'bra'); }
