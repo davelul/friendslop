@@ -213,7 +213,7 @@ void main(){
   vec3 fLit=uFoamC*(uAmb*1.02+uSunCol*uSunI*(.05+.25*nl)*(1.-occ*.65))+uShalC*egl*.05; fLit=mix(fLit,vec3(dot(fLit,vec3(.25,.65,.10))),.42);
   float sm=mix(b0.r,max(b1.r,b0.r*.62),nr), slor=smoothstep(.18,.88,net*.36+b0.b*.52+sm*.26), milk=1.-exp(-(bub*.85+fd*.55+.26*smoothstep(.42,.80,wf.g)*hgt*sl)*slor*1.7); vec3 mCol=mix(uShalC*egl*.42+fLit*.10,fLit*vec3(.52,.76,.76),.16+.60*slor*milk); body=mix(body,mCol+body*.40,milk*.66); // slør: samme nett, bare mykt og nede i vannet
   // Penselstrøk som henger nedover sidene. Terskelen tar bort hele strøk, så de som er igjen er like tydelige
-  float dr=(.40+.34*smoothstep(.05,.24,stp))*mix(.66,1.,hgt)*smoothstep(80.,16.,dist)*sl*smoothstep(.40,.62,wf.g*.75+b0.b*.25); dr=smoothstep(.78-dr,1.30-dr,sm)*(1.-cov)*sat(dr*4.);
+  float dr=(.40+.34*smoothstep(.05,.24,stp))*mix(.66,1.,hgt)*smoothstep(80.,16.,dist)*sl*smoothstep(.40,.62,wf.g*.75+b0.b*.25); dr=smoothstep(.78-dr,1.30-dr,sm)*(1.-cov)*smoothstep(.22,.46,dr); // på flatt vann ville bare enkeltstrå sluppet gjennom, og de ligner hår
   F*=1.-cov*.75;
   vec3 c=mix(body,refl,F);
 

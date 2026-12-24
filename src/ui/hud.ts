@@ -85,8 +85,8 @@ export class Hud {
       ['Kast ut', 'Slipp roret med F og ta stanga med 1. Hold venstre museknapp, og slipp.', s.ln.some((l) => l.s === 'venter' || l.s === 'napp' || l.s === 'kamp')],
       ['Få den om bord', 'Klikk når duppen går under. Hold for å sveive, slipp når nåla går i rødt.', dekk.length > 0],
       ['Klubb den', 'Ta klubba med 3 og slå til den sover. Treff i lufta gir bedre pris.', dekk.some((i) => !i.alive) || s.boat.hold > 0],
-      ['Legg den på is', 'Ta den med E og bær den til kjølehylla. Rekker du å sløye den med F først, får dere mer.', s.boat.hold > 0],
-      ['Fyll kvoten, og kjør hjem', 'Fyret på kompasset viser veien. Trykk R ved kaia. Er dere ute til natta, blir det verre.', d.canDock && s.boat.hold > 0],
+      ['Legg den på is', 'Bær den til kjølehylla med E. Sløyer du den med F først, får dere mer.', s.boat.hold > 0],
+      ['Fyll kvoten, og kjør hjem', 'Fyret på kompasset viser veien. Trykk R ved kaia, helst før natta.', d.canDock && s.boat.hold > 0],
     ];
     while (this.steg < F.length && F[this.steg]![2]) this.steg++; if (this.steg >= F.length) { this.lært = true; try { localStorage.setItem('sh-laert', '1'); } catch { /* privat modus */ } n.nes.show(false); return; }
     n.nesN.t(`Første tur ${this.steg + 1}/${F.length}`); n.nesB.t(F[this.steg]![0]); n.nesP.t(F[this.steg]![1]);

@@ -58,7 +58,7 @@ function naboen(b: Yard, big: number) {
 const motorDecals = (k: number, tx: Texts) => once('motormerke' + k + tx.naboen, () => { const d = new Decals(); if (k === 0) for (const s of [-1, 1]) d.flat(tx.prust!, 0.15, 0.043, { p: [s * 0.1428, 0.617, -0.142], r: [0, s * Math.PI / 2, 0] }, { wear: 0.25 }); else for (const x of k > 1 ? [-0.33, 0.33] : [0]) d.flat(tx.naboen!, 0.4, 0.09, { p: [x, 0.95, 0.672] }).flat(tx.oddvar!, 0.3, 0.12, { p: [x, 0.86, -0.182], r: [0, Math.PI, 0.06] }); return d.build(); });
 
 export class Outboard {
-  readonly group = new THREE.Group(); private kick = new THREE.Group(); private prop: THREE.Object3D; private bodies: THREE.Object3D[] = []; private smoke = new Puffs(16, '#ffffff'); private lv = -1; private rud = 0; private cough = 0; private gass: THREE.Object3D; private vri = 1;
+  readonly group = new THREE.Group(); private kick = new THREE.Group(); private prop: THREE.Object3D; private bodies: THREE.Object3D[] = []; private smoke = new Puffs(22, '#e9edf0', true); private lv = -1; private rud = 0; private cough = 0; private gass: THREE.Object3D; private vri = 1;
   constructor(L: number, private mats: BoatMats, private tx: Texts) {
     this.group.position.set(0, 0, L); this.group.add(this.kick, this.smoke.mesh); this.kick.add(forge('motorbein', mats, motorLeg, 21));
     const hold = new THREE.Group(); hold.position.set(0, 0.588, -0.553); hold.rotation.x = -Math.PI / 2 + 0.42; this.gass = forge('gasshandtak', mats, grep); hold.add(this.gass); this.kick.add(hold);
@@ -70,6 +70,6 @@ export class Outboard {
     if (lv !== this.lv) { this.lv = lv; const k = Math.min(2, lv); for (let i = 0; i < 3; i++) if (this.bodies[i]) this.bodies[i]!.visible = i === k; if (!this.bodies[k]) { const m = new THREE.Group(); m.add(forge('motor' + k, this.mats, (y) => (k ? naboen(y, k) : prust(y)), 5 + k), decalMesh(motorDecals(k, this.tx), this.mats)); this.kick.add(m); this.bodies[k] = m; } }
     this.rud = damp(this.rud, b.rudder, 9, dt); const e = b.engine ? 1 : 0, sh = e * (0.008 + 0.006 * lv) * (0.7 + b.throttle * 0.5); this.cough = damp(this.cough, e, 4, dt); this.vri = damp(this.vri, girPos(b.throttle), 14, dt); this.gass.rotation.y = Math.PI - (this.vri - 1) * 0.62;
     this.kick.rotation.set(Math.sin(t * 71) * sh * 1.4, -this.rud * 0.6 + Math.sin(t * 57) * sh, Math.sin(t * 83) * sh * 2.6); this.kick.position.y = Math.sin(t * 93) * sh * 0.4; this.prop.rotation.z += dt * e * (8 + Math.abs(b.throttle) * 34) * (b.throttle < 0 ? -1 : 1);
-    if (e && this.smoke.tick(dt, (3 + Math.abs(b.throttle) * 4) * (1 + lv * 0.4))) { const s = lv > 0 ? (Math.random() < 0.5 ? -1 : 1) : 1; this.smoke.emit(lv > 0 ? s * 0.35 : 0.19, lv > 0 ? 1.25 : 0.33, lv > 0 ? 0.35 : 0.14, (Math.random() - 0.4) * 0.3, 0.3 + Math.random() * 0.25, 0.7 + Math.max(0, b.throttle) * 1.6, 0.65 + Math.random() * 0.35, 0.05 + lv * 0.022); } this.smoke.update(dt, -0.25);
+    if (e && this.smoke.tick(dt, (6 + Math.abs(b.throttle) * 9) * (1 + lv * 0.4))) { const s = lv > 0 ? (Math.random() < 0.5 ? -1 : 1) : 1; this.smoke.emit(lv > 0 ? s * 0.35 : 0.19, lv > 0 ? 1.25 : 0.33, lv > 0 ? 0.35 : 0.14, (Math.random() - 0.4) * 0.3, 0.3 + Math.random() * 0.25, 0.7 + Math.max(0, b.throttle) * 1.6, 0.65 + Math.random() * 0.35, 0.05 + lv * 0.022); } this.smoke.update(dt, -0.25);
   }
 }

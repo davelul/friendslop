@@ -145,7 +145,7 @@ class Blikk {
   }
 }
 /** Vanndråper: samme partikler som røyken, bare blanke og dråpeformede. */
-const draaper = (n: number) => { const p = new Puffs(n, '#c9edf6'); p.mesh.geometry = once('beist:draape', () => { const g = new THREE.SphereGeometry(1, 8, 6); g.scale(0.7, 1.25, 0.7); const c = new Float32Array(g.getAttribute('position').count * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }); (p.mesh.material as THREE.MeshStandardMaterial).setValues({ roughness: 0.08, emissive: '#3a7f96', emissiveIntensity: 0.25 }); return p; };
+const draaper = (n: number) => { const p = new Puffs(n, '#c9edf6'); p.mesh.geometry = once('beist:draape', () => { const g = new THREE.SphereGeometry(1, 8, 6); g.scale(0.7, 1.25, 0.7); const c = new Float32Array(g.getAttribute('position').count * 3).fill(1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }); (p.mesh.material as THREE.MeshStandardMaterial).setValues({ roughness: 0.05, emissive: '#2a6f86', emissiveIntensity: 0.12, transparent: true, opacity: 0.55, depthWrite: false }); return p; };
 
 /* ------------------------------------------------------------ blekksprutarmen */
 const AN = 27, AL = 5.8, Al = AL / (AN - 1), armR = (u: number) => 0.3 * Math.pow(Math.max(0, 1 - u), 0.7) + 0.034, klubbe = (u: number) => Math.exp(-(((u - 0.885) / 0.07) ** 2));

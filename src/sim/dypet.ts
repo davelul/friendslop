@@ -30,7 +30,7 @@ export class Deep {
     if (this.dyp < 0.02) this.out = false;
     for (const x of [...this.list]) { x.t += dt; this[x.k](x, dt); }
     if (!this.list.some((x) => x.k === 'lokk' && x.st === 3)) this.slukt = Math.max(0, this.slukt - dt * 1.5);
-    if (b.capsized || w.sinking || this.busy || this.dyp < 0.2 || w.draug?.frame === 'b' || w.rogue) return;
+    if (b.capsized || w.sinking || this.busy || this.dyp < 0.2 || w.draug?.frame === 'b' || (w.rogue && !w.rogue.hit)) return;
     if ((this.cool -= dt * (0.6 + this.dyp)) > 0) return; this.cool = r.range(30, 48);
     const k = r.weighted(['arm', 'lokk', 'hval', 'orm', 'tlf'] as const, (e) => (e === this.last ? 0.1 : this.seen.has(e) ? 1 : 2.2) * (e === 'tlf' ? 0.9 : 1)); this.spawn(k);
   }

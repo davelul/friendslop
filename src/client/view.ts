@@ -16,7 +16,7 @@ export function mix(a: Snapshot, b: Snapshot, k: number): Snapshot {
     dyp: lerp(a.dyp ?? 0, b.dyp ?? 0, k), slukt: lerp(a.slukt ?? 0, b.slukt ?? 0, k),
     be: b.be?.map((x) => { const o = a.be?.find((y) => y.id === x.id); return o ? { ...x, p: lerp3(o.p, x.p, k), yaw: lerpA(o.yaw, x.yaw, k), a: lerp(o.a, x.a, k), b: lerp(o.b, x.b, k) } : x; }),
     ik: b.ik && a.ik && a.ik.frame === b.ik.frame ? { ...b.ik, p: lerp3(a.ik.p, b.ik.p, k), yaw: lerpA(a.ik.yaw, b.ik.yaw, k) } : b.ik,
-    rw: b.rw && a.rw ? { ...b.rw, d: lerp(a.rw.d, b.rw.d, k) } : b.rw, ka: b.ka && a.ka ? lerp3(a.ka, b.ka, k) : b.ka,
+    rw: b.rw && a.rw ? { ...b.rw, d: lerp(a.rw.d, b.rw.d, k), h: lerp(a.rw.h, b.rw.h, k) } : b.rw, ka: b.ka && a.ka ? lerp3(a.ka, b.ka, k) : b.ka,
     tv: b.tv && a.tv && a.tv.st !== 'sitter' === (b.tv.st !== 'sitter') ? { ...b.tv, p: lerp3(a.tv.p, b.tv.p, k), yaw: lerpA(a.tv.yaw, b.tv.yaw, k) } : b.tv,
   };
 }

@@ -101,7 +101,7 @@ export class Stage {
   private selN = -1; private selT = 0; private selL = 0; private pil: THREE.Mesh | null = null;
   /** Selmer snakker, ser på folk og peker. Pila viser hvor man skal nå. */
   private selmer(s: Snapshot, g: GameState, me: Pid, dt: number) {
-    const h = this.harbor!, x = g.phase === 'brygge' ? g.sel : null; if (h.fortoyning) h.fortoyning.visible = g.phase === 'brygge' || g.phase === 'lobby' || g.phase === 'havn';
+    const h = this.harbor!, x = g.phase === 'brygge' ? g.sel : null; if (h.fortoyning) { h.fortoyning.visible = g.phase === 'brygge' || g.phase === 'lobby' || g.phase === 'havn'; if (h.fortoyning.visible) h.folgBaat?.(this.boat.group, g.boat); }
     if (x && x.n !== this.selN) { this.selN = x.n; this.selT = this.t; this.selL = Math.min(14, Math.round(x.text.length / 5)) * 0.125; }
     const snakker = !!x?.text && this.t - this.selT < this.selL, P: Record<string, Vec3> = { baat: [0, 0.6, 0], kasse: [KAI.kasse[0], KAI.y + 0.4, KAI.kasse[2]], sjo: [-8, 0, -9] };
     let look: Vec3 | null = null; if (x) { const w = (p: { mode: string; p: Vec3 }): Vec3 => (p.mode === 'dekk' ? toWorld({ p: s.boat.p, q: s.boat.q, capsized: false, def: BOATS.jolle }, p.p) : p.p); let t = s.pl.find((p) => p.id === x.look); if (!t || Math.hypot(...[0, 2].map((i) => w(t!)[i]! - KAI.selmer[i]!)) > 14) t = undefined; if (!t) { let bd = 11; for (const p of s.pl) { const q = w(p), d = Math.hypot(q[0] - KAI.selmer[0], q[2] - KAI.selmer[2]); if (d < bd) { bd = d; t = p; } } } if (t) look = t.id === me ? [...this.eyeW] : add(w(t), [0, 1.25, 0]); }

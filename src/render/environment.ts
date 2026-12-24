@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EnvironmentApi, EnvState, Quality } from './api';
 import { BOATS, halfWidth } from '../sim/boats';
 import { Rng, type Vec3 } from '../sim/math';
-import { ROGUE_L, swell } from '../sim/waves';
+import { rogueL, swell } from '../sim/waves';
 import { bakeTextures, floatRT, FsPass, type Textures } from './env/bake';
 import { Field } from './env/field';
 import { Islands } from './env/islands';
@@ -156,14 +156,14 @@ export class Environment implements EnvironmentApi {
     const cu = g.dx * cam.x + g.dz * cam.z, cv = -g.dz * cam.x + g.dx * cam.z, away = Math.abs(cu - g.d);
     if (away < 170 && this.under < 0.5) {
       const reach = 16 + away * 0.75; this.rogueT = Math.min(24, this.rogueT + dt * Q[this.quality].probes * 17); const big = 0.8 + Math.min(1.6, away / 60), big0 = big;
-      let v0 = 0, f0 = 0, n0 = 0; while (this.rogueT > 1) { this.rogueT -= 1; if (p.count > p.max * 0.86) continue; if (n0-- <= 0) { n0 = 4; v0 = cv + r.range(-reach, reach); f0 = r.range(0.4, 0.8); } const v = v0 + n0 * 0.5 * big0 + r.range(-0.15, 0.15), e = Math.exp(-(((v - g.c) / 60) ** 2)) * g.h; if (e < 0.5 || r.next() > e * 0.7) continue;
+      let v0 = 0, f0 = 0, n0 = 0; while (this.rogueT > 1) { this.rogueT -= 1; if (p.count > p.max * 0.86) continue; if (n0-- <= 0) { n0 = 4; v0 = cv + r.range(-reach, reach); f0 = r.range(0.4, 0.8); } const v = v0 + n0 * 0.5 * big0 + r.range(-0.15, 0.15), e = Math.exp(-(((v - g.c) / 60) ** 2)) * g.h; if (e < 0.5 || r.next() > e * 0.7 * Math.min(1, (e / 1.7) ** 3)) continue; // lave rygger ryker nesten ikke
         const u = g.d + r.range(-0.6, 1.6), x = g.dx * u - g.dz * v, z = g.dz * u + g.dx * v; w.displace(x, z); const k = Math.min(1.5, e / 2), f = sp * f0 * r.range(0.92, 1.08), n = r.next();
         p.spawn(n < 0.16 ? 1 : n < 0.60 ? 6 : 7, x + w.dx, w.dy + 0.05, z + w.dz, g.dx * f + r.range(-0.8, 0.8), (0.5 + r.next() ** 2 * 4.2) * k, g.dz * f + r.range(-0.8, 0.8), r.range(0.32, 0.60) * k * big, r.range(0.6, 1.2), 1, 1, 1, n < 0.60 ? 0.75 : 0.34, n < 0.60 ? 0.9 : 1.4, 0.7, 6, n < 0.60 ? 0.2 : 0, 0, r.range(0, 6.3)); }
     }
-    const s = (g.dx * this.boatRestX + g.dz * this.boatRestZ - g.d) / ROGUE_L, was = this.rogueS; this.rogueS = s; const e = g.h * Math.exp(-(((-g.dz * this.boatRestX + g.dx * this.boatRestZ - g.c) / 60) ** 2));
-    if (!(was > 0.45 && s <= 0.45 && was - s < 1.5) || !env.boatVisible || e < 0.4) return;
+    const s = (g.dx * this.boatRestX + g.dz * this.boatRestZ - g.d) / rogueL(g.h), was = this.rogueS; this.rogueS = s; const e = g.h * Math.exp(-(((-g.dz * this.boatRestX + g.dx * this.boatRestZ - g.c) / 60) ** 2));
+    if (!(was > 0.45 && s <= 0.45 && was - s < 1.5) || !env.boatVisible || e < 0.4) return; const lav = Math.min(1, (e / 1.8) ** 2);
     // Lo side: ripa som vender mot bølgen
-    this.v2.set(-g.dx, 0, -g.dz).applyQuaternion(this.qInv.copy(this.boatQ).invert()); const lx = this.v2.x, lz = this.v2.z, k = Math.min(1.5, 0.45 + e * 0.4), n = Math.min(190, Math.floor(p.max * 0.12) + 50);
+    this.v2.set(-g.dx, 0, -g.dz).applyQuaternion(this.qInv.copy(this.boatQ).invert()); const lx = this.v2.x, lz = this.v2.z, k = Math.min(1.5, 0.45 + e * 0.4), n = Math.floor(Math.min(190, Math.floor(p.max * 0.12) + 50) * lav);
     for (let i = 0; i < n; i++) { const a = r.range(-1.35, 1.35) + Math.atan2(lx * hl, lz * hb); this.v.set(Math.sin(a) * hb, gun * 0.7, Math.cos(a) * hl).applyQuaternion(this.boatQ).add(this.boatPos); const q = r.next(), f = r.range(0.8, 4.2) * k, up = (2.4 + r.next() * 5) * k;
       if (q < 0.22) p.spawn(0, this.v.x, this.v.y, this.v.z, g.dx * f + r.range(-0.7, 0.7), up * 0.8, g.dz * f + r.range(-0.7, 0.7), r.range(0.07, 0.2) * k, r.range(0.6, 1.2), 1, 1, 1, 0.8, 0.45, 0.6, 9.5, 0.09, 0, r.range(0, 6.3)); // tung skumdusj, synlig også helt inntil
       else if (q < 0.5) p.spawn(r.chance(0.7) ? 1 : 6, this.v.x, this.v.y, this.v.z, g.dx * f + r.range(-1, 1), up, g.dz * f + r.range(-1, 1), r.range(0.3, 0.75) * k, r.range(0.8, 1.5), 1, 1, 1, 0.95, 0.9, 0.5, 9, 0.04, 0, r.range(0, 6.3));

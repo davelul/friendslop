@@ -809,14 +809,20 @@ export class World {
   }
   // ---------- hendelser til sjøs ----------
   private setRogue(r: Rogue | null) { this.rogue = r; (this.waves as Sea).rogue = r; }
+  private storT = 12;
+  /** Storsjø: med jevne mellomrom reiser en bratt, men ufarlig rygg seg i dønningsretningen. Den løfter båten, og kniven og alle som står løst. */
+  private storsjo(dt: number) {
+    const b = this.boat, r = this.rng; if (this.rogue || (this.storT -= dt) > 0) return; this.storT = r.chance(0.55) ? r.range(3, 7) : r.range(16, 32); if (Math.hypot(b.p[0], b.p[2]) < 60 || this.sunk) return;
+    const w = this.waves[0]!, a = Math.atan2(w.dirz, w.dirx) + r.range(-0.5, 0.5), dx = Math.cos(a), dz = Math.sin(a); this.setRogue({ dx, dz, d: dx * b.p[0] + dz * b.p[2] - 62, c: -dz * b.p[0] + dx * b.p[2], h: 0.01, m: (0.8 + 0.18 * Math.min(2, this.region)) * r.range(0.85, 1.2), a: 0, hit: true });
+  }
   private shoo() { const h = this.thief; if (!h) return; h.st = 'flyr'; h.t = 0; h.fish = undefined; this.emit({ k: 'squawk', pid: -1, p: h.p }); }
   /** Noe skal skje hvert halve minutt, ellers er det bare venting. */
   private stepEvents(dt: number) {
     const b = this.boat, r = this.rng; if (this.stim > 0) { this.stim -= dt; if (r.chance(dt * 9)) { const a = r.range(0, 6.28), d = r.range(3, 13), x = b.p[0] + Math.cos(a) * d, z = b.p[2] + Math.sin(a) * d; this.emit({ k: 'splash', p: [x, waterHeight(this.waves, x, z, this.t, this.sea), z], big: 0.35 }); } }
     if (this.leakT > 0) { this.leakT -= dt; b.waterKg += b.def.capacity * 0.02 * dt; }
     // Brottsjø
-    const w = this.rogue && { ...this.rogue, d: this.rogue.d + 8.5 * dt }; if (w) {
-      const u = w.dx * b.p[0] + w.dz * b.p[2]; this.setRogue(w.d > u + 75 ? null : w);
+    if (this.departed) this.storsjo(dt); const w = this.rogue && { ...this.rogue, d: this.rogue.d + 8.5 * dt }; if (w) {
+      const u = w.dx * b.p[0] + w.dz * b.p[2]; if (w.m) { w.a = (w.a ?? 0) + dt; w.h = Math.max(0.01, w.m * smooth(0, 1.8, w.a) * smooth(75, 60, w.d - u)); } this.setRogue(w.d > u + 75 ? null : w);
       if (w.d >= u && !w.hit) { // treffer en gang, samme hvilken vei båten kjører
         w.hit = true; if (!b.capsized) {
           const f = qrot(b.q, [0, 0, -1]), raw = this.broad(w), stern = f[0] * w.dx + f[2] * w.dz > 0, bow = Math.abs(raw) < 0.5 && !stern, aft = Math.abs(raw) < 0.5 && stern;
@@ -851,7 +857,8 @@ export class World {
     if (ev === 'stim') { this.stim = 20; this.toast('STIM UNDER BÅTEN! Snøret uti, nå', 'bra'); }
     else if (ev === 'lekk') { this.leakT = 14; b.waterKg += b.def.capacity * 0.06; this.emit({ k: 'leak' }); this.toast('Noe gnagde hull i båten. ØS!', 'ille'); }
     else if (ev === 'tyv') this.tyv('MÅKE! Tut (G) eller klubb den før den tar fisken');
-    else { const a = r.range(0, 6.28), dx = Math.cos(a), dz = Math.sin(a); this.setRogue({ dx, dz, d: dx * b.p[0] + dz * b.p[2] - 78, c: -dz * b.p[0] + dx * b.p[2], h: [1.9, 2.3, 2.7][Math.min(2, this.region)]! * (this.storm > 0.6 ? 1.1 : 1) }); const s = this.broad(this.rogue!), front = qrot(b.q, [0, 0, -1]), f = front[0] * dx + front[2] * dz; this.emit({ k: 'brott', what: 'kommer', side: s }); this.toast(`BROTTSJØ ${Math.abs(s) < 0.5 ? (f < 0 ? 'FORFRA! Hold den der' : 'BAKFRA! Snu, nå') : s < 0 ? 'FRA BABORD! Sving babord, møt den med baugen' : 'FRA STYRBORD! Sving styrbord, møt den med baugen'}`, 'ille'); }
+    else if (this.rogue) { this.evT = 2; this.storT = 12; this.lastEv = ''; } // la storsjøen gå forbi først
+    else { const a = r.range(0, 6.28), dx = Math.cos(a), dz = Math.sin(a); this.storT = 14; this.setRogue({ dx, dz, d: dx * b.p[0] + dz * b.p[2] - 78, c: -dz * b.p[0] + dx * b.p[2], h: 0.01, a: 0, m: [1.9, 2.3, 2.7][Math.min(2, this.region)]! * (this.storm > 0.6 ? 1.1 : 1) }); const s = this.broad(this.rogue!), front = qrot(b.q, [0, 0, -1]), f = front[0] * dx + front[2] * dz; this.emit({ k: 'brott', what: 'kommer', side: s }); this.toast(`BROTTSJØ ${Math.abs(s) < 0.5 ? (f < 0 ? 'FORFRA! Hold den der' : 'BAKFRA! Snu, nå') : s < 0 ? 'FRA BABORD! Sving babord, møt den med baugen' : 'FRA STYRBORD! Sving styrbord, møt den med baugen'}`, 'ille'); }
   }
   private tyv(text: string) {
     const r = this.rng, a = r.range(0, 6.28), loot = this.items.filter((i) => i.kind === 'fisk' && i.by < 0 && i.gut === undefined && i.frame === 'b' && !i.alive && i.kg < 14); if (!loot.length && !this.hold.length) return;

@@ -44,7 +44,7 @@ void main(){
   vec2 perp=vec2(-uMain.y,uMain.x), pm=vec2(dot(r,perp),dot(r,uMain));
   vec4 s0=texture2D(uWisp,pm*vec2(.105,.060)), s1=texture2D(uWisp,pm*vec2(.037,.027)+.37);
   float br=smoothstep(uEdge,uEdge-uSoft,lam+(s1.g-.5)*.22)*mix(.12,1.,smoothstep(.0,1.,lf/uLf)); // bare der en stor bølge bærer kammen
-  if(uRh>0.){ vec3 rs=rogueS(r,0.); float e=rs.x-(s0.g-.5)*1.1; br=max(br,sat01(uRh*rs.z*.7)*smoothstep(1.0,.35,e)*smoothstep(-.55,-.1,rs.x)*1.3); }
+  if(uRh>0.){ vec3 rs=rogueS(r,0.); float e=rs.x-(s0.g-.5)*1.1; br=max(br,sat01(uRh*uRh*rs.z*.3)*smoothstep(1.0,.35,e)*smoothstep(-.55,-.1,rs.x)*1.3); }
   // Kammen kaster vannet fremover, og skum glir litt nedover bratte flater
   vec2 vel=uMain*(uWind*(.12+.25*s1.g)+br*(.5+.9*s0.r))+perp*(s1.r-.42)*(.25+br*.5)-g*.75;
   vec2 pv=vUv+uShift-vel*uDt/uSize; vec4 p=texture2D(uPrev,pv); vec2 e=vec2(uTexel,0.);

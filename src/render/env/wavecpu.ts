@@ -13,7 +13,7 @@ vec3 waveD(vec2 r){ vec3 d=vec3(0.); for(int i=0;i<NWAVE;i++){ vec4 w=uW[i]; flo
  */
 export const ROGUE_GLSL = /* glsl */`
 uniform vec4 uRg; uniform float uRh;
-vec3 rogueS(vec2 r,float dist){ float L=${ROGUE_L.toFixed(3)}*(1.+2.*smoothstep(150.,700.,dist)); float v=(dot(vec2(-uRg.y,uRg.x),r)-uRg.w)/${ROGUE_W.toFixed(3)}; return vec3((dot(uRg.xy,r)-uRg.z)/L,L,exp(-v*v)); }
+vec3 rogueS(vec2 r,float dist){ float L=min(${ROGUE_L.toFixed(3)},.6+3.1*max(uRh,.6))*(1.+2.*smoothstep(150.,700.,dist)); float v=(dot(vec2(-uRg.y,uRg.x),r)-uRg.w)/${ROGUE_W.toFixed(3)}; return vec3((dot(uRg.xy,r)-uRg.z)/L,L,exp(-v*v)); }
 float rogueH(vec3 q){ return q.x>5.||q.x<-3.5?0.:uRh*q.z*(exp(-q.x*q.x)-.35*exp(-(q.x-1.9)*(q.x-1.9))); }
 float rogueD(vec3 q){ return q.x>5.||q.x<-3.5?0.:uRh*q.z/q.y*(-2.*q.x*exp(-q.x*q.x)+.7*(q.x-1.9)*exp(-(q.x-1.9)*(q.x-1.9))); } // stigning i fartsretningen
 `;

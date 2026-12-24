@@ -338,11 +338,18 @@ export function halo(color: Col, size: number): THREE.Sprite {
 /* ---------------------------------------------------------------- røykdotter og små partikler */
 /** Tegneserierøyk: ugjennomsiktige blomkåldotter som popper opp, vokser litt og krymper bort. Ingen allokering per bilde. */
 const puffGeo = () => once('puffgeo', () => { const b = new Build(); for (const [x, y, z, r] of [[0, 0, 0, 0.72], [0.5, 0.12, 0.1, 0.48], [-0.46, 0.05, 0.22, 0.52], [0.05, 0.5, -0.12, 0.5], [-0.08, -0.12, -0.52, 0.46], [0.12, -0.2, 0.5, 0.44]] as const) b.add(sph(r, 14, 10), 'matte', '#fff', { p: [x, y, z] }); return b.geo(); });
+/** Eksos: samme dotter, men myke i kanten og tynnere mot slutten, så den ligner røyk og ikke popkorn. */
+const eksos = (color: Col) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 1, transparent: true, depthWrite: false }); m.onBeforeCompile = (s) => {
+  s.vertexShader = 'attribute float aTynn; varying float vTynn;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTynn = aTynn;');
+  s.fragmentShader = 'varying float vTynn;\n' + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat kn = saturate(dot(normal, normalize(vViewPosition))); normal = normalize(normal * .45 + (viewMatrix * vec4(0., 1., 0., 0.)).xyz);').replace('#include <opaque_fragment>', 'diffuseColor.a = smoothstep(.12, .95, kn) * vTynn;\n#include <opaque_fragment>');
+}; m.customProgramCacheKey = () => 'eksos'; return m; };
 export class Puffs {
+  private tynn: THREE.InstancedBufferAttribute | null = null;
   readonly mesh: THREE.InstancedMesh;
   private a: Float32Array; private i = 0; private acc = 0;
-  constructor(private n: number, color: Col) {
-    this.mesh = new THREE.InstancedMesh(puffGeo(), rim(new THREE.MeshStandardMaterial({ color, roughness: 1 }), 1.2), n);
+  constructor(private n: number, color: Col, myk = false) {
+    this.mesh = new THREE.InstancedMesh(myk ? puffGeo().clone() : puffGeo(), myk ? eksos(color) : rim(new THREE.MeshStandardMaterial({ color, roughness: 1 }), 1.2), n);
+    if (myk) { this.tynn = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); this.mesh.geometry.setAttribute('aTynn', this.tynn); this.mesh.renderOrder = 5; }
     this.mesh.frustumCulled = false; this.a = new Float32Array(n * 9);
     _m.makeScale(0, 0, 0); for (let k = 0; k < n; k++) this.mesh.setMatrixAt(k, _m);
   }
@@ -358,10 +365,10 @@ export class Puffs {
       const o = k * 9; if (a[o + 6]! <= 0) { _m.makeScale(0, 0, 0); this.mesh.setMatrixAt(k, _m); continue; }
       any = true; a[o + 6]! -= dt; a[o + 4]! -= gravity * dt;
       a[o]! += a[o + 3]! * dt; a[o + 1]! += a[o + 4]! * dt; a[o + 2]! += a[o + 5]! * dt;
-      const u = 1 - Math.max(0, a[o + 6]!) / a[o + 7]!, s = a[o + 8]! * (grow ? sstep(-0.05, 0.16, u) * (1 + u * 0.9) * (1 - sstep(0.4, 1, u)) : 1 - u * u);
+      const u = 1 - Math.max(0, a[o + 6]!) / a[o + 7]!, s = a[o + 8]! * (this.tynn ? 0.55 + 2.6 * Math.sqrt(u) : grow ? sstep(-0.05, 0.16, u) * (1 + u * 0.9) * (1 - sstep(0.4, 1, u)) : 1 - u * u); if (this.tynn) this.tynn.array[k] = 0.6 * sstep(0, 0.08, u) * (1 - u) ** 1.3;
       _e.set(k * 1.7, k * 2.4 + u * 1.2, k); _m.makeRotationFromEuler(_e); _m.scale(_s.setScalar(s)); _m.setPosition(a[o]!, a[o + 1]!, a[o + 2]!); this.mesh.setMatrixAt(k, _m);
     }
-    this.mesh.visible = any; if (any) this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.visible = any; if (any) { this.mesh.instanceMatrix.needsUpdate = true; if (this.tynn) this.tynn.needsUpdate = true; }
   }
 }
 

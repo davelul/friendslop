@@ -102,6 +102,6 @@ export interface Models {
   makeHands(): HandsModel;
   makeBobber(): THREE.Group;
   /** selmer oppdateres av klienten hvert bilde. fortoyning er tauene til båten, skjules når de drar. */
-  makeHarbor(region: number): { group: THREE.Group; update(dt: number, t: number, night: number): void; selmer?: SelmerModel; fortoyning?: THREE.Object3D };
+  makeHarbor(region: number): { group: THREE.Group; update(dt: number, t: number, night: number): void; selmer?: SelmerModel; fortoyning?: THREE.Object3D; folgBaat?(baat: THREE.Object3D | null, kind: BoatKind): void };
   makeSpotMarker(kind: 'fisk' | 'vrak'): { group: THREE.Group; update(dt: number, t: number): void };
 }

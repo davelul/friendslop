@@ -16,17 +16,19 @@ export const swell = (sea: number) => { const x = Math.max(sea, 0), p = x * Math
 
 /**
  * Brottsjø: én enslig, høy rygg som ruller over kartet. Legges oppå de vanlige bølgene, bare i høyden:
- *   u = dx*x + dz*z,  v = -dz*x + dx*z,  s = (u - d) / ROGUE_L
+ *   u = dx*x + dz*z,  v = -dz*x + dx*z,  s = (u - d) / rogueL(h)
  *   y += h * exp(-((v - c)/ROGUE_W)^2) * (exp(-s*s) - 0.35*exp(-(s-1.9)^2))
  * (x,z = hvileposisjon som ellers.) d øker med tida, så ryggen går i retning (dx,dz) med en dal foran seg.
  */
-export interface Rogue { dx: number; dz: number; d: number; c: number; h: number; hit?: boolean }
+export interface Rogue { dx: number; dz: number; d: number; c: number; h: number; hit?: boolean; m?: number; a?: number } // m = full høyde, a = alder i sekunder: den reiser seg og legger seg, i stedet for å dukke opp
 export const ROGUE_L = 6.5, ROGUE_W = 60;
+/** Halv bredde på ryggen. De lave er smalere, ellers blir de bare slake bakker. Samme formel står i render/env/wavecpu.ts. */
+export const rogueL = (h: number) => Math.min(ROGUE_L, 0.6 + 3.1 * Math.max(h, 0.6));
 /** Bølgene for et hav. Brottsjøen henger på lista så alle som regner ut vannhøyde får den med. pack er samme tall lagt tett for fart. */
 export type Sea = Wave[] & { rogue?: Rogue | null; pack?: Pack };
 interface Pack { kx: Float64Array; kz: Float64Array; hx: Float64Array; hz: Float64Array; a: Float64Array; ph: Float64Array; t: number; s: number }
 export function rogueY(r: Rogue, x: number, z: number): number {
-  const s = (r.dx * x + r.dz * z - r.d) / ROGUE_L; if (s > 5 || s < -3.5) return 0; const v = (-r.dz * x + r.dx * z - r.c) / ROGUE_W;
+  const s = (r.dx * x + r.dz * z - r.d) / rogueL(r.h); if (s > 5 || s < -3.5) return 0; const v = (-r.dz * x + r.dx * z - r.c) / ROGUE_W;
   return r.h * Math.exp(-v * v) * (Math.exp(-s * s) - 0.35 * Math.exp(-(s - 1.9) * (s - 1.9)));
 }
 
