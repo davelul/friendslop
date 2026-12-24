@@ -24,6 +24,7 @@ npm install
 npm run dev      # http://127.0.0.1:5173
 npm test         # fysikk, hele turer med roboter, nettverk med lagg
 npm run build
-npm run deploy   # bygger og legger dist på grenen gh-pages
 ```
+Push til `main` publiserer automatisk på GitHub Pages.
+
 Se [DESIGN.md](DESIGN.md) for oppbyggingen. Verten er fasit. Lukker verten fanen, er turen over. Noen nett blokkerer direkte forbindelse mellom spillere.
