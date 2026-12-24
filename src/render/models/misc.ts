@@ -100,7 +100,7 @@ class Flock {
 }
 const jumper = () => once('hopper', () => { const b = new Build(); b.add(warp(sph(0.1, 14, 10), (v) => { v.z *= 2.4; v.x *= 0.6; if (v.z > 0) { v.y *= 1 - v.z * 2.6; v.x *= 1 - v.z * 2.6; } }, true), 'gloss', '#8fc3d8', {}, { paint: (_x, y, _z, c) => { if (y < -0.01) c.set('#f4fafa'); } }); b.add(extrude([[0.18, 0.015], [0.36, 0.14], [0.3, 0], [0.36, -0.14], [0.18, -0.015]], 0.015), 'gloss', '#4d7c92', { r: [0, -Math.PI / 2, 0] }); b.add(extrude([[-0.05, 0.08], [0.02, 0.17], [0.08, 0.07]], 0.012), 'gloss', '#4d7c92', { r: [0, -Math.PI / 2, 0] }); for (const s of [-1, 1]) { b.add(sph(0.036, 10, 8), 'gloss', '#fffef6', { p: [s * 0.045, 0.035, -0.17] }, { ao: 0 }); b.add(sph(0.018, 8, 6), 'gloss', '#111', { p: [s * 0.066, 0.036, -0.192] }, { ao: 0 }); } return b.geo(); });
 export function makeSpotMarker(kind: 'fisk' | 'vrak'): { group: THREE.Group; update(dt: number, t: number): void } {
-  const group = new THREE.Group(), fl = new Flock(kind === 'fisk' ? 9 : 4, kind === 'fisk' ? 10 : 13, kind === 'fisk' ? 9 : 7, kind === 'fisk' ? 3.1 : 2.6), bub = new Puffs(22, '#f2fbfa', 1); group.add(fl.group, bub.mesh); const off = Math.random() * 20;
+  const group = new THREE.Group(), fl = new Flock(kind === 'fisk' ? 9 : 4, kind === 'fisk' ? 10 : 13, kind === 'fisk' ? 9 : 7, kind === 'fisk' ? 3.1 : 2.6), bub = new Puffs(22, '#f2fbfa'); group.add(fl.group, bub.mesh); const off = Math.random() * 20;
   if (kind === 'fisk') {
     const N = 4, im = new THREE.InstancedMesh(jumper(), mat('gloss'), N), o = new THREE.Object3D(); im.frustumCulled = false; group.add(im); o.rotation.order = 'YXZ';
     return { group, update(dt, t) {

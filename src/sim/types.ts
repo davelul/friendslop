@@ -26,6 +26,7 @@ export interface LineSnap {
   tension: number; // 0..1+, ryker ved 1
   power: number;   // lading 0..1
   dist: number; big: boolean; surge: boolean; // surge: fisken rykker, slipp opp!
+  fish?: FishId; mut?: Mutation | null; kg?: number; loot?: LootId; // det som henger på, fra kampen starter
   land: number;    // 0..1 klepp-framdrift for storfisk
 }
 export interface ItemSnap {
@@ -41,7 +42,7 @@ export interface BoatSnap {
   hold: number; // antall i fiskekassa
 }
 /** Draugen ser ut som spiller `copy`. reveal 0..1 = hvor avslørt den er. */
-export interface DraugSnap { p: Vec3; frame: 'b' | 'w'; yaw: number; copy: Pid; reveal: number; hp: number; grab: boolean }
+export interface DraugSnap { p: Vec3; frame: 'b' | 'w'; yaw: number; copy: Pid; reveal: number; hp: number; grab: boolean; victim: Pid; free: number /*0..1 vridd seg løs*/ }
 export interface Snapshot {
   n: number; t: number; sea: number; day: number; // day: 0 = morgen, .5 = solnedgang, .75 midnatt, 1 = gry
   storm: number; // 0..1 regn, mørke skyer, lyn
@@ -61,6 +62,7 @@ export interface HarborState {
   reason: 'kai' | 'slept' | 'sank' | 'dode';
 }
 export interface GameState {
+  departed?: boolean; // har vært ute av havna denne turen
   v: number; phase: Phase; phaseEnd: number; // vertens tid
   seed: number; region: number; leg: number; overtime: number;
   cash: number; quota: number; boat: BoatKind; lives: number;
@@ -96,7 +98,7 @@ export type Cmd =
   | { k: 'swing' } | { k: 'honk' } | { k: 'drop' } | { k: 'throw' }
   | { k: 'pick'; item: number } | { k: 'motor' } | { k: 'helm'; on: boolean }
   | { k: 'store' } | { k: 'winch' } | { k: 'climb' } | { k: 'pull'; pid: Pid } | { k: 'right' } | { k: 'klepp' }
-  | { k: 'dock' } | { k: 'vote'; i: number } | { k: 'buy'; id: ShopId } | { k: 'again' };
+  | { k: 'dock' } | { k: 'vote'; i: number; s?: string /*steget stemmen gjelder*/ } | { k: 'buy'; id: ShopId; s?: string } | { k: 'again' };
 /** Fra vert til én spiller: tvungen flytting eller dytt. */
 export interface Order { warp: number; mode?: PMode; p?: Vec3; yaw?: number; push?: Vec3; down?: number }
 
@@ -106,5 +108,5 @@ export type HostMsg =
   | { m: 'hei'; pid: Pid; ver: number } | { m: 'nei'; why: string }
   | { m: 's'; s: Snapshot } | { m: 'g'; g: GameState } | { m: 'e'; e: GameEvent[] }
   | { m: 'o'; o: Order } | { m: 'oppdrag'; o: MissionView | null };
-export type ClientMsg = { m: 'hei'; profile: Profile; ver: number; key: string } | { m: 'i'; i: PlayerInput } | { m: 'c'; c: Cmd };
+export type ClientMsg = { m: 'hei'; profile: Profile; ver: number; key: string } | { m: 'i'; i: PlayerInput } | { m: 'c'; c: Cmd } | { m: 'ping' };
 export const PROTOCOL = 1;

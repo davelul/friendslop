@@ -25,7 +25,10 @@ export class Harbor {
   }
   get open() { return !this.el.classList.contains('av'); }
   hide() { if (!this.open && !this.key) return; this.el.classList.add('av'); this.key = this.sig = ''; this.run++; this.busy = false; this.main.replaceChildren(); }
-  private vote(i: number) { this.x.cb.cmd({ k: 'vote', i }); }
+  private stageAt = 0; private stage = '';
+  /** Et dobbeltklikk skal ikke velge noe på neste side. */
+  private get early() { return performance.now() - this.stageAt < 450; }
+  private vote(i: number) { if (!this.early) this.x.cb.cmd({ k: 'vote', i, s: this.stage }); }
   private done() { if (this.busy) { this.skip?.(); return; } this.vote(-1); }
 
   update(g: GameState, me: Pid) {
@@ -33,7 +36,7 @@ export class Harbor {
     this.live = { g, me };
     const key = [g.seed, g.region, g.leg, g.overtime, H.stage].join('.');
     if (key !== this.key) {
-      this.key = key; this.sig = ''; this.run++; this.busy = false; this.el.classList.remove('av'); this.el.dataset.stage = H.stage;
+      this.stageAt = performance.now(); this.stage = g.leg + H.stage; this.key = key; this.sig = ''; this.run++; this.busy = false; this.el.classList.remove('av'); this.el.dataset.stage = H.stage;
       this.steps.replaceChildren(...STAGES.map(([s, t], i) => h('li', { class: s === H.stage ? 'på' : i < STAGES.findIndex((q) => q[0] === H.stage) ? 'ferdig' : '' }, t)));
       if (H.stage === 'salg') void this.sale(g, H); else if (H.stage === 'oppgradering') this.upgrades(g, H); else if (H.stage === 'butikk') this.shop(g, H); else this.routes(H);
       kick(this.main, 'inn'); this.last = 0;
@@ -97,7 +100,7 @@ export class Harbor {
   }
   private shop(_g: GameState, H: HarborState) {
     this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Havnebutikken'), h('p', null, 'Åpent. Ingen retur, ingen garanti, ingen blikkontakt.')),
-      h('div', { class: 'hylle' }, H.shop.map((id, i) => { const s = SHOP[id], c = btn('vare', () => { sfx('kasse', 5); this.x.cb.cmd({ k: 'buy', id }); }, h('span', { class: 'bildeplass' }, ic(id)), h('h3', null, s.name), h('p', null, s.text), h('span', { class: 'pris' }, kr(s.price)), h('span', { class: 'rest' }, 'Kjøp')); c.dataset.id = id; c.style.setProperty('--n', String(i)); return c; })));
+      h('div', { class: 'hylle' }, H.shop.map((id, i) => { const s = SHOP[id], c = btn('vare', () => { if (this.early) return; sfx('kasse', 5); this.x.cb.cmd({ k: 'buy', id, s: this.stage }); }, h('span', { class: 'bildeplass' }, ic(id)), h('h3', null, s.name), h('p', null, s.text), h('span', { class: 'pris' }, kr(s.price)), h('span', { class: 'rest' }, 'Kjøp')); c.dataset.id = id; c.style.setProperty('--n', String(i)); return c; })));
   }
   private routes(H: HarborState) {
     this.main.replaceChildren(h('div', { class: 'tittel' }, h('h2', null, 'Hvor drar vi?'), h('p', null, 'Kartet er fra 1974. Skjærene har flyttet på seg.')),

@@ -47,8 +47,9 @@ export class Environment implements EnvironmentApi {
     this.field?.dispose(); this.field = new Field(c.field, FIELD_M, this.tex.foam);
     if (this.parts) { this.scene.remove(this.parts.mesh); this.parts.dispose(); } this.parts = new Particles(c.parts); this.scene.add(this.parts.mesh);
     if (this.rain) { this.scene.remove(this.rain.group); this.rain.dispose(); } this.rain = new Rain(c.rain, Math.max(1, c.crown), this.ocean.u); this.rain.group.children[1]!.visible = c.crown > 0; this.scene.add(this.rain.group);
-    this.sun.castShadow = c.shadow > 0; if (c.shadow) { this.sun.shadow.mapSize.set(c.shadow, c.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
-    this.sky.mat.defines.AUR = q === 'lav' ? 5 : q === 'middels' ? 10 : 18; this.sky.mat.needsUpdate = true;
+    // Lyset kaster alltid skygge på papiret. Skrus det av, må alle materialer i spillet bygges på nytt (200 ms). På lav tegnes kartet bare aldri.
+    const sh = this.sun.shadow, on = c.shadow > 0; this.sun.castShadow = true; sh.autoUpdate = on; sh.needsUpdate = true; sh.intensity = on ? 1 : 0; const size = on ? c.shadow : 16; if (sh.mapSize.x !== size) { sh.mapSize.set(size, size); sh.map?.depthTexture?.dispose(); sh.map?.dispose(); sh.map = null; }
+    this.sky.mat.uniforms.uAurN!.value = q === 'lav' ? 5 : q === 'middels' ? 10 : 18; this.cold = true;
     this.ocean.build(q, this.region === 2); this.post.configure(q, this.W, this.H); if (this.region >= 0) this.dress();
   }
   resize(w: number, h: number) { this.W = Math.max(1, w); this.H = Math.max(1, h); this.camera.aspect = this.W / this.H; this.camera.updateProjectionMatrix(); this.post.configure(this.quality, this.W, this.H); }
@@ -184,6 +185,19 @@ export class Environment implements EnvironmentApi {
     return true;
   }
 
+  private cold = true; private idle = 0; private wait: [Quality, boolean][] = [['middels', false], ['middels', true], ['hoy', false], ['hoy', true], ['lav', false], ['lav', true]];
+  /** Tegner alle effektene én gang uten at de synes, så første lyn, sprut og regn ikke hakker. */
+  private warm(cam: THREE.PerspectiveCamera) {
+    this.cold = false; const all = [this.parts.mesh, this.bolts.mesh, this.rain.group, this.islands.beam], was = all.map((o) => o.visible), gs = [this.parts.mesh, this.bolts.mesh, ...(this.rain.group.children as THREE.Mesh[])].map((m) => m.geometry as THREE.InstancedBufferGeometry), n = gs.map((g) => g.instanceCount);
+    for (const o of all) o.visible = true; for (const g of gs) g.instanceCount = Math.max(1, g.instanceCount); this.renderer.setScissorTest(false); this.renderer.render(this.scene, cam); this.renderer.clear(true, true, false); this.post.warm();
+    all.forEach((o, i) => (o.visible = was[i]!)); gs.forEach((g, i) => (g.instanceCount = n[i]!)); this.renderer.setRenderTarget(this.post.scene);
+  }
+  /** Bygger havet for de andre kvalitetene og farvannene i bakgrunnen, ett om gangen. */
+  private ahead(cam: THREE.PerspectiveCamera) {
+    if (!this.wait.length || ++this.idle < 90) return; this.idle = 0; const [q, ice] = this.wait.shift()!, m = new THREE.Mesh(this.probe, this.ocean.variant(q, ice)[0]!.m); this.renderer.compile(m, cam);
+  }
+  private probe = new THREE.BufferGeometry();
+
   render(overlay?: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }) {
     const r = this.renderer, cam = this.camera, m = this.mood, o = this.ocean.u, env = this.env; if (!env) return;
     cam.updateMatrixWorld(); const cp = this.v2.setFromMatrixPosition(cam.matrixWorld);
@@ -195,7 +209,8 @@ export class Environment implements EnvironmentApi {
     this.islands.mesh.visible = !u; if (u) { this.islands.beam.visible = false; this.fog.color.copy(uc).multiplyScalar(0.42); this.fog.density = 0.06; } else { this.fog.color.copy(m.c.hor); this.fog.density = 0.00085 * m.fog; }
     const pu = this.post.comp.uniforms; pu.uUnder!.value = this.under; pu.uUCol!.value.copy(uc); pu.uTime!.value = env.t % 1000; pu.uWet!.value = this.wet; pu.uExpo!.value = m.expo * (1 + this.flash * 0.12); pu.uBloomK!.value = 0.17 + 0.09 * m.night + 0.05 * env.storm;
     pu.uRayC!.value.copy(m.c.sun); pu.uSat!.value = 1.1 - 0.06 * env.storm; pu.uCon!.value = 0.2 + 0.06 * m.night; pu.uLift!.value.setRGB(0.002, 0.005 + 0.004 * m.night, 0.009 + 0.012 * m.night);
-    const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(this.post.scene); r.setClearColor(this.bg, 1); r.clear(true, true, false); r.render(this.scene, cam);
+    const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(this.post.scene); r.setClearColor(this.bg, 1); r.clear(true, true, false);
+    if (this.cold) this.warm(cam); else this.ahead(cam); r.render(this.scene, cam);
     if (overlay) { r.clearDepth(); const sm = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; r.render(overlay.scene, overlay.camera); r.shadowMap.autoUpdate = sm; }
     r.autoClear = ac; this.post.finish(cam, u ? m.keyDir : m.night > 0.55 ? m.moonDir : m.sunDir, (u ? 0.6 : m.night > 0.55 ? 0.22 : 0.5) * (1 - 0.7 * env.storm));
   }

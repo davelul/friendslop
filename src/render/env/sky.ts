@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../../sim/math';
-import { fsMat, type FsPass, type Textures } from './bake';
+import { fsMat, rawMat, type FsPass, type Textures } from './bake';
 import type { Mood } from './palette';
 
 /** Uniforms som himmel, hav og øyer deler, så speilbildet alltid stemmer med himmelen. */
@@ -36,9 +36,9 @@ vec3 cloudShade(vec4 t, vec3 d, vec3 base){
   float lr=dot(side,uKeyDir.xz), front=dot(normalize(d.xz+1e-5),normalize(uKeyDir.xz+1e-5));
   float lit=t.r*mix(.45,.8,uKeyDir.y)+t.g*max(-lr,0.)*.75+t.b*max(lr,0.)*.75+(t.g+t.b)*.22*sat(-front);
   float thin=1.-t.a, back=pow(max(dot(d,uKeyDir),0.),6.);
-  lit=lit*(1.-.35*back)+back*thin*1.7;
+  lit=lit*(1.-.35*back)+back*thin*.70;
   lit=smoothstep(.08,.95,lit);
-  vec3 c=mix(uCloudS,uCloudL*1.18,lit); c+=uGlow*back*thin*.9*(1.-uNight*.6);
+  vec3 c=mix(uCloudS,uCloudL*1.18,lit); c+=uGlow*back*thin*.42*(1.-uNight*.6);
   c+=vec3(.6,.72,1.)*uFlash*(.35+t.r*.8)*(.2+1.6*pow(max(dot(d,uFlashDir)*.5+.5,0.),5.));
   return mix(base,c,smoothstep(.0,.2,d.y)*.35+.62);
 }`;
@@ -79,7 +79,7 @@ void main(){
 const DOME_VERT = /* glsl */`varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=vec4(p.xy,p.w*.9999995,p.w); }`;
 const DOME_FRAG = SKY_GLSL + /* glsl */`
 varying vec3 vD;
-uniform vec3 uMoonDir,uDeep,uUnderCol; uniform float uLod,uSunVis,uMoonVis,uStars,uAurora,uTime,uUnder,uDisk; uniform vec2 uAur;
+uniform vec3 uMoonDir,uDeep,uUnderCol; uniform int uAurN; uniform float uCloudLod,uLod,uSunVis,uMoonVis,uStars,uAurora,uTime,uUnder,uDisk; uniform vec2 uAur;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 void main(){
   vec3 d=normalize(vD);
@@ -102,17 +102,17 @@ void main(){
     if(uSunVis>.01){ float s=max(dot(d,uSunDir),0.); float a=acos(min(s,1.)); sunD=smoothstep(.034,.0305,a)*uSunVis; c+=uSunCol*(exp(-a*26.)*.9+exp(-a*7.)*.18)*uSunVis*(1.-.75*uStorm); }
     // Nordlys: lys samles oppover i høyden, så båndene henger som forheng
     if(uAurora>.01&&y>.02){ vec3 au=vec3(0.); float av=0.; float jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-      for(int i=0;i<AUR;i++){ float u=(float(i)+jit)/float(AUR); float H=.62+u*u*.62+u*.18; vec2 p=d.xz*H/(y+.18);
+      for(int i=0;i<uAurN;i++){ float u=(float(i)+jit)/float(uAurN); float H=.62+u*u*.62+u*.18; vec2 p=d.xz*H/(y+.18);
         vec2 w=textureLod(uFoamTex,p*vec2(.055,.043)+uAur,2.).rb; float n=textureLod(uFoamTex,p*vec2(.021,.027)-uAur*.7+.4,1.).b; 
         float x=p.x*.33+p.y*.21+(n-.5)*3.4+(w.y-.5)*.55; float f=abs(fract(x)-.5)*2.; float band=pow(sat(1.-f*2.1),3.)+pow(sat(1.-abs(f-.62)*4.),3.)*.45; band*=smoothstep(.36,.56,textureLod(uFoamTex,p*.034+uAur*1.6+.7,2.).b);
         av=mix(av,band,.62); vec3 col=mix(vec3(.10,1.,.50),mix(vec3(.12,.75,.95),vec3(.62,.20,1.),smoothstep(.35,.95,u)),smoothstep(.12,.7,u)); au+=col*av*exp(-u*2.1)*mix(.5,1.,smoothstep(0.,.06,u)); }
-      au*=6.2/float(AUR); c+=au*uAurora*smoothstep(.02,.20,y)*(1.-smoothstep(.72,1.,y)*.5); }
+      au*=6.2/float(uAurN); c+=au*uAurora*smoothstep(.02,.20,y)*(1.-smoothstep(.72,1.,y)*.5); }
     // Skyer, med litt eting i kantene så de blir malte og ikke uskarpe
     vec2 uv=cloudUv(d); float n=textureLod(uFoamTex,uv*vec2(9.,5.),uLod).b-.5, n2=textureLod(uFoamTex,uv*vec2(31.,15.)+.2,uLod+1.4).b-.5;
     vec4 t=textureLod(uCloudTex,uv+vec2(n,n2)*.0035,0.);
-    float n3=textureLod(uFoamTex,uv*vec2(83.,37.)+n*.05,uLod+2.8).b-.5; t.a=sat(t.a+(n*.7+n2*.9+n3*.6)*t.a*(1.-t.a)*4.2); t.a=smoothstep(.05,.86,t.a)*(1.-.8*uStorm*smoothstep(.10,.30,y));
+    float n3=textureLod(uFoamTex,uv*vec2(83.,37.)+n*.05,uLod+2.8).b-.5; t.a=sat(t.a+(n*.7+n2*.9+n3*.6)*t.a*(1.-t.a)*4.2); t.a=smoothstep(.02,.92,t.a)*(1.-.8*uStorm*smoothstep(.10,.30,y));
     t.rgb*=1.+n2*.55+n3*.40+n*.25;
-    vec3 cc=cloudShade(t,d,c); c=mix(c,cc,t.a*(1.-.12*uNight)); float open=1.-t.a; open*=open*open;
+    float bulk=textureLod(uCloudTex,uv,max(uCloudLod-2.,0.)).a; vec3 cc=cloudShade(vec4(t.rgb,smoothstep(.1,.95,bulk)),d,c); c=mix(c,cc,t.a*(1.-.12*uNight)); float open=1.-t.a; open*=open*open;
     // Stormlokk med rifter
     if(uStorm>.01){ vec2 p=d.xz/(y+.16); float sl=max(0.,uLod+log2(.034/((y+.16)*(y+.16)))); float a=textureLod(uFoamTex,p*.055+uCeil,sl).b, b=textureLod(uFoamTex,p*.17+uCeil*2.3+a*.12,sl+1.6).b, k=textureLod(uFoamTex,p*.021-uCeil*.4,max(sl-1.4,0.)).b;
       float cv=smoothstep(.62-.42*uStorm,.95-.42*uStorm,a*.55+b*.25+k*.32); float bump=smoothstep(.34,.62,b*.5+a*.32+k*.18);
@@ -125,11 +125,11 @@ void main(){
 }`;
 
 export class Sky {
-  mesh: THREE.Mesh; mat: THREE.ShaderMaterial; private rough: THREE.WebGLRenderTarget | null = null; private fine: THREE.WebGLRenderTarget | null = null; private tile = -1; readonly cloudLod = { value: 3 }; private bakeMat: THREE.ShaderMaterial; private key = '';
+  mesh: THREE.Mesh; mat: THREE.ShaderMaterial; private rough: THREE.WebGLRenderTarget | null = null; private fine: THREE.WebGLRenderTarget | null = null; private next: THREE.WebGLRenderTarget | null = null; private tile = -1; readonly cloudLod = { value: 3 }; private bakeMat: THREE.ShaderMaterial; private key = '';
   constructor(public su: SkyUniforms, tex: Textures) {
-    this.mat = new THREE.ShaderMaterial({
+    this.mat = rawMat({
       vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: THREE.BackSide, depthWrite: false, defines: { AUR: 16 },
-      uniforms: { ...su, uMoonDir: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Color() }, uUnderCol: { value: new THREE.Color() }, uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uStars: { value: 0 }, uAurora: { value: 0 }, uTime: { value: 0 }, uUnder: { value: 0 }, uDisk: { value: 22 }, uLod: { value: 0 }, uAur: { value: new THREE.Vector2() } },
+      uniforms: { ...su, uMoonDir: { value: new THREE.Vector3() }, uDeep: { value: new THREE.Color() }, uUnderCol: { value: new THREE.Color() }, uSunVis: { value: 1 }, uMoonVis: { value: 0 }, uStars: { value: 0 }, uAurora: { value: 0 }, uTime: { value: 0 }, uUnder: { value: 0 }, uDisk: { value: 22 }, uLod: { value: 0 }, uCloudLod: this.cloudLod, uAurN: { value: 10 }, uAur: { value: new THREE.Vector2() } },
     });
     this.mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.5; this.mesh.name = 'himmel';
     this.bakeMat = fsMat(CLOUD_BAKE, { uN: { value: tex.noise3 }, uSeed: { value: new THREE.Vector4() }, uCover: { value: 0.5 }, uScale: { value: 1 } });
@@ -139,19 +139,20 @@ export class Sky {
    * utover bilderutene, så svake skjermkort verken hakker eller går i tidsavbrudd.
    */
   bake(r: THREE.WebGLRenderer, fs: FsPass, seed: number, region: number, cover: number, scale: number, width: number) {
-    const key = `${seed}/${region}/${width}`; if (key === this.key) return; this.key = key;
+    const same = this.key.startsWith(`${seed}/${region}/`), key = `${seed}/${region}/${width}`; if (key === this.key) return; this.key = key;
     const mk = (w: number) => new THREE.WebGLRenderTarget(w, w / 4, { depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.NoColorSpace });
-    this.rough ??= mk(512); if (!this.fine || this.fine.width !== width) { this.fine?.dispose(); this.fine = mk(width); }
+    this.rough ??= mk(512); if (this.next) this.next.dispose(); this.next = mk(width);
     const rng = new Rng(seed * 7 + region * 101 + 5), u = this.bakeMat.uniforms;
     u.uSeed!.value.set(rng.next(), rng.next(), rng.next(), rng.next()); u.uCover!.value = cover; u.uScale!.value = 1 / scale;
-    fs.draw(r, this.bakeMat, this.rough); r.setRenderTarget(null); this.use(this.rough); this.tile = 0;
+    this.tile = 0; if (same && this.fine) return; // bare ny oppløsning: vis den gamle til den nye er ferdig
+    fs.draw(r, this.bakeMat, this.rough); r.setRenderTarget(null); this.use(this.rough); this.fine?.dispose(); this.fine = null;
   }
   private use(t: THREE.WebGLRenderTarget) { this.su.uCloudTex.value = t.texture; this.cloudLod.value = Math.log2(t.width) - 6; }
   /** Neste flis. Returnerer false når alt er ferdig. */
   work(r: THREE.WebGLRenderer, fs: FsPass): boolean {
-    const f = this.fine; if (this.tile < 0 || !f) return false; const T = 256, nx = f.width / T, ny = Math.ceil(f.height / T), i = this.tile++, x = (i % nx) * T, y = Math.floor(i / nx) * T, last = this.tile >= nx * ny;
+    const f = this.next; if (this.tile < 0 || !f) return false; const T = 256, nx = f.width / T, ny = Math.ceil(f.height / T), i = this.tile++, x = (i % nx) * T, y = Math.floor(i / nx) * T, last = this.tile >= nx * ny;
     f.scissorTest = true; f.scissor.set(x, y, T, T); f.texture.generateMipmaps = last; fs.draw(r, this.bakeMat, f); f.scissorTest = false; r.setRenderTarget(null);
-    if (last) { this.tile = -1; this.use(f); } return true;
+    if (last) { this.tile = -1; this.use(f); this.fine?.dispose(); this.fine = f; this.next = null; } return true;
   }
   apply(m: Mood, t: number) {
     const u = this.mat.uniforms;

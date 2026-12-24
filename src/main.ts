@@ -13,7 +13,7 @@ import { cleanCode } from './net/net';
 import { Ui } from './ui/ui';
 
 const canvas = document.getElementById('hav') as HTMLCanvasElement, uiRoot = document.getElementById('ui')!, meta = loadMeta(), audio = new GameAudio();
-let session: Session | null = null, lp: LocalPlayer | null = null, solo = false, mode: 'meny' | 'kobler' | 'lobby' | 'spill' = 'meny', acts: Action[] = [], holdE = false, holdT = 0, departed = false, lastLeg = -1, recorded = false, phaseSeen = '', lastSnap: Snapshot | null = null;
+let session: Session | null = null, lp: LocalPlayer | null = null, solo = false, mode: 'meny' | 'kobler' | 'lobby' | 'spill' = 'meny', acts: Action[] = [], holdE = false, holdT = 0, lastLeg = -1, recorded = false, runKr = -1, phaseSeen = '', lastSnap: Snapshot | null = null;
 const keys = new Set<string>();
 const backdrop = new World(20261224, true); backdrop.join(0, meta.profile, 'bak'); // havet bak menyen
 const stage = new Stage(canvas, backdrop.seed, meta.settings.quality); audio.setVolume(meta.settings.volume);
@@ -28,7 +28,7 @@ const ui = new Ui(uiRoot, {
 }, meta);
 
 function go(m: typeof mode, text?: string) { mode = m; ui.screen(m, text ? { text } : undefined); }
-function begin(s: Session) { session?.close(); session = s; lp = s.me >= 0 ? new LocalPlayer(s.me) : null; lastLeg = -1; recorded = false; departed = false; phaseSeen = ''; stage.clear(); audio.unlock(); }
+function begin(s: Session) { session?.close(); session = s; lp = s.me >= 0 ? new LocalPlayer(s.me) : null; lastLeg = -1; recorded = false; runKr = -1; phaseSeen = ''; stage.clear(); audio.unlock(); }
 function join(c: string) { const code = cleanCode(c); if (code.length !== 5) { ui.error('Romkoden har fem bokstaver.'); return; } solo = false; go('kobler', `Ror mot ${code} ...`); begin(new JoinSession(code, meta.profile, clientKey(), { ready: () => { lp = new LocalPlayer(session!.me); go('lobby'); }, error: fail })); }
 function leave() { session?.close(); session = null; lp = null; stage.clear(); document.exitPointerLock?.(); if (location.hash) history.replaceState(null, '', location.pathname + location.search); go('meny'); }
 function fail(t: string) { session?.close(); session = null; lp = null; stage.clear(); document.exitPointerLock?.(); mode = 'meny'; ui.error(t); }
@@ -45,7 +45,7 @@ document.addEventListener('mouseup', (e) => { if (e.button === 0) primary(false)
 document.addEventListener('contextmenu', (e) => { if (mode === 'spill') e.preventDefault(); });
 document.addEventListener('wheel', (e) => { if (lp && locked() && running()) { const t: Tool[] = ['stang', 'oese', 'klubbe']; lp.tool = t[(t.indexOf(lp.tool) + (e.deltaY > 0 ? 1 : 2)) % 3]!; } }, { passive: true });
 function primary(down: boolean) {
-  if (!lp) return; if (!down) { lp.use = false; return; } const me = lastSnap?.pl.find((p) => p.id === lp!.me); if (!me || lp.body.down > 0) return;
+  if (!lp) return; if (!down) { lp.use = false; return; } const me = lastSnap?.pl.find((p) => p.id === lp!.me); if (lastSnap?.dr?.grab && lastSnap.dr.victim === lp.me) { session!.cmd({ k: 'swing' }); return; } if (!me || lp.body.down > 0) return;
   if (me.carry && me.mode !== 'maake') { flush(); session!.cmd({ k: 'throw' }); return; } if (me.helm) return;
   if (lp.tool === 'stang' && me.mode === 'dekk') { lp.use = true; return; } flush(); session!.cmd({ k: 'swing' });
 }
@@ -56,7 +56,9 @@ document.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyG') session.cmd({ k: 'honk' }); else if (e.code === 'KeyE' || e.code === 'KeyF' || e.code === 'KeyQ') { const k = e.code[3]!; const a = acts.find((x) => x.key === k); if (a) { flush(); session.cmd(a.cmd); if (a.hold) { holdE = true; holdT = 0.14; } } else if (k === 'Q') session.cmd({ k: 'drop' }); }
 });
 document.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE') holdE = false; });
-window.addEventListener('blur', () => { keys.clear(); if (lp) lp.use = false; holdE = false; });
+const letGo = () => { keys.clear(); if (lp) { lp.use = false; lp.thr = lp.rud = 0; } holdE = false; flush(); }; // ellers står gassen på når fanen skjules
+window.addEventListener('blur', letGo); document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+window.addEventListener('hashchange', () => { const c = cleanCode(location.hash.slice(1)); if (c.length === 5 && mode === 'meny') ui.screen('meny', { text: c }); });
 window.addEventListener('pagehide', () => session?.close());
 window.addEventListener('beforeunload', (e) => { if (session && !solo && running() && !test) e.preventDefault(); });
 window.addEventListener('resize', () => stage.resize());
@@ -71,6 +73,7 @@ function loop(now: number) {
   requestAnimationFrame(loop); step(Math.min(0.1, Math.max(0.0005, (now - last) / 1000))); last = now;
 }
 function step(dt: number) {
+  if (session) session.paused = solo && mode === 'spill' && running() && !locked();
   const s = session?.frame(dt), g = session?.g;
   if (!session || !lp || !s || !g) {
     if (session) lastSnap = null; for (let a = dt; a > 0; a -= 1 / 60) backdrop.step(Math.min(a, 1 / 60)); backdrop.takeEvents(); backdrop.takeOrders(); backdrop.missionOut = []; backdrop.boat.hull = 1; const b = backdrop.snapshot(), bg = backdropState; stage.frame(b, bg, 0, null, dt, 0);
@@ -79,8 +82,8 @@ function step(dt: number) {
   lastSnap = s; for (const o of session.orders.splice(0)) lp.order(o);
   if (mode === 'lobby' || mode === 'kobler') { if (g.phase !== 'lobby') { go('spill'); if (!locked()) ui.paused(true); } else { if (mode === 'kobler' && !solo && session.code) go('lobby'); ui.lobby({ code: session.code, link: session.code ? `${location.origin}${location.pathname}#${session.code}` : null, g, me: lp.me }); } }
   if (g.phase !== phaseSeen) { const was = phaseSeen; phaseSeen = g.phase; if (!running()) { document.exitPointerLock?.(); keys.clear(); lp.use = false; ui.paused(false); } else if (['', 'havn', 'lobby', 'tap', 'seier'].includes(was)) { recorded = false; if (mode === 'spill' && !locked()) { lock(); setTimeout(() => { if (running() && !locked()) ui.paused(true); }, 350); } } }
-  if (g.leg !== lastLeg) { lastLeg = g.leg; departed = false; }
-  if ((g.phase === 'tap' || g.phase === 'seier') && !recorded) { recorded = true; meta.runs++; if (g.phase === 'seier') meta.wins++; meta.earned += g.earned; meta.bestKr = Math.max(meta.bestKr, g.earned); saveMeta(meta); }
+  if (g.leg !== lastLeg) { if (g.leg < lastLeg) runKr = -1; lastLeg = g.leg; }
+  if ((g.phase === 'tap' || g.phase === 'seier') && !recorded) { recorded = true; if (runKr < 0) meta.runs++; if (g.phase === 'seier') meta.wins++; meta.earned += Math.max(0, g.earned - Math.max(0, runKr)); runKr = g.phase === 'tap' ? -1 : g.earned; /* overtid etter seier er samme tur */ meta.bestKr = Math.max(meta.bestKr, g.earned); saveMeta(meta); }
   const me = s.pl.find((p) => p.id === lp!.me); const b = lp.body, helm = !!me?.helm, k = (c: string) => (keys.has(c) ? 1 : 0), fwd = k('KeyW') + k('ArrowUp') - k('KeyS') - k('ArrowDown'), str = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft');
   lp.ctl.x = str; lp.ctl.z = -fwd; lp.ctl.jump = keys.has('Space'); lp.ctl.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); lp.thr = helm ? Math.max(-1, Math.min(1, fwd)) : 0; lp.rud = helm ? Math.max(-1, Math.min(1, str)) : 0;
   const carry = me?.carry ? s.it.find((i) => i.id === me.carry) : null;
@@ -88,7 +91,7 @@ function step(dt: number) {
     lp.step(dt, s, g, stage.waves, stage.boatV, helm, carry?.kg ?? 0); if (lp.plask) { lp.plask = false; stage.env.splash([b.p[0], stage.water(b.p[0], b.p[2], s), b.p[2]], 1.6); } const p = lp.packet(dt); if (p) session.input(p);
   } else { b.p = me ? [...me.p] : b.p; if (session.orders.length === 0) { const p = lp.packet(dt); if (p) session.input(p); } }
   stage.frame(s, g, lp.me, lp, dt, meta.settings.tilt);
-  const line = s.ln.find((l) => l.pid === lp!.me) ?? null, dist = Math.hypot(s.boat.p[0], s.boat.p[2]); if (dist > 33) departed = true; const speed = Math.hypot(stage.boatV[0], stage.boatV[2]), canDock = running() && departed && dist < 12.5 && speed < 3.4 && !s.boat.capsized;
+  const line = s.ln.find((l) => l.pid === lp!.me) ?? null, dist = Math.hypot(s.boat.p[0], s.boat.p[2]); const speed = Math.hypot(stage.boatV[0], stage.boatV[2]), canDock = running() && !!g.departed && dist < 12.5 && speed < 3.4 && !s.boat.capsized;
   acts = running() ? actions(lp, s, g, stage.look, stage.eyeW, canDock) : []; if (holdE) { holdT -= dt; const a = acts.find((x) => x.key === 'E' && x.hold); if (!a) holdE = false; else if (holdT <= 0) { holdT = 0.14; session.cmd(a.cmd); } }
   const yawW = b.yaw + (b.mode === 'dekk' ? qheading(s.boat.q) : 0), at = stage.eyeW, brg = Math.atan2(-(0 - at[0]), -(0 - at[2])), earU = at[1] < stage.water(at[0], at[2], s) - 0.05;
   let kg = 0; for (const i of s.it) if (i.frame === 'b') kg += i.kg; for (const p of s.pl) if (p.mode === 'dekk') kg += 70;

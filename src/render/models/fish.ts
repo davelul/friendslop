@@ -10,11 +10,11 @@ type G2 = CanvasRenderingContext2D;
 interface Spec {
   prof: Prof[]; end: number; sq?: number;           // end: z der kroppen slutter. sq: hvor firkantet tverrsnittet er
   eyes: EyeCfg[]; mouth: { p: V3; w: number; h: number; pitch?: number; lip: string } | null;
-  extra(b: Build): void; draw(g: G2, W: number, H: number, r: Rng): void; scales?: boolean; jelly?: number; pivot?: number; spine: V3; // spine: der lunta og stjernene hører hjemme
+  extra(b: Build): void; draw(g: G2, W: number, H: number, r: Rng): void; scales?: boolean; txt?: [x: number, y: number, hw: number, hh: number]; jelly?: number; pivot?: number; spine: V3; // spine: der lunta og stjernene hører hjemme
 }
 /** Finne av punkter (z, y), flat i x. */
 const fin = (pts: [number, number][], th = 0.012, curve = true) => { const g = extrude(pts, th, th * 0.4, curve); g.rotateY(-Math.PI / 2); return g; };
-const addFin = (b: Build, pts: [number, number][], c: string, t: Place = {}, th?: number, dark = 0.45) => b.add(fin(pts, th), 'thin', c, t, { ao: 0.1, paint: (x, y, z, col) => { col.multiplyScalar(1 - dark * 0.5 * (0.5 + 0.5 * Math.sin((z * 1.6 - Math.abs(y) * 0.7 + x * 1.6) * 130))); } });
+const addFin = (b: Build, pts: [number, number][], c: string, t: Place = {}, th?: number, dark = 0.45) => b.add(fin(pts, th), 'thin', pop(c, 0.44), t, { ao: 0.1, paint: (x, y, z, col) => { col.multiplyScalar(1 - dark * 0.5 * (0.5 + 0.5 * Math.sin((z * 1.6 - Math.abs(y) * 0.7 + x * 1.6) * 130))); } });
 const pair = (b: Build, pts: [number, number][], c: string, x: number, y: number, z: number, open: number, th = 0.012, droop = 0.5) => { for (const s of [-1, 1]) addFin(b, pts, c, { p: [s * x, y, z], r: [0, s * open, s * -droop] }, th); };
 const spots = (g: G2, r: Rng, n: number, x0: number, x1: number, y0: number, y1: number, s0: number, s1: number, c: string) => { g.fillStyle = c; for (let i = 0; i < n; i++) { g.beginPath(); g.ellipse(r.range(x0, x1), r.range(y0, y1), r.range(s0, s1), r.range(s0, s1) * 0.8, r.next() * 3, 0, TAU); g.fill(); } };
 const teeth = (b: Build, n: number, w: number, y: number, z: number, l: number, dir: 1 | -1, curve: number, c = '#fff6d8', rad = 0.011) => { for (let i = 0; i < n; i++) { const u = n > 1 ? i / (n - 1) * 2 - 1 : 0; b.add(cone(rad, l * (0.7 + 0.5 * ((i * 7) % 3) / 2), 6), 'gloss', c, { p: [u * w, y, z + u * u * curve], r: [dir > 0 ? 0 : Math.PI, 0, u * 0.25] }); } };
@@ -30,6 +30,7 @@ const SPEC: Record<FishId, Spec> = {
     draw(g, W, H) { const l = g.createLinearGradient(0, H * 0.3, 0, H * 0.62); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(0.5, 'rgba(255,255,255,.85)'); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(W * 0.2, 0, W, H); },
   },
   makrell: {
+    txt: [0.5, 0.62, 0.058, 0.155],
     prof: [[0, 0.006, 0.008, 0.008], [0.08, 0.04, 0.045, 0.036], [0.25, 0.088, 0.088, 0.064], [0.48, 0.105, 0.108, 0.075], [0.74, 0.058, 0.06, 0.044], [0.93, 0.018, 0.018, 0.016], [1, 0.013, 0.013, 0.012]], end: 0.34,
     eyes: eye2(0.046, 0.038, -0.37, 0.056, 0.9, { lidRest: 0.1 }), mouth: { p: [0, -0.004, -0.494], w: 0.034, h: 0.034, lip: '#d7efe8' }, spine: [0, 0.11, -0.03],
     extra(b) {
@@ -64,7 +65,7 @@ const SPEC: Record<FishId, Spec> = {
       forkTail(b, 0.36, 0.14, 0.12, c, 0.5); pair(b, [[0, 0.015], [0.12, 0.01], [0.13, -0.03], [0.01, -0.025]], '#7b9090', 0.08, -0.02, -0.24, 0.6); brow(b, 0.058, 0.108, -0.385, 0.052, -0.4, '#16211f', 0.011, 0.5);
       b.add(tor(0.05, 0.02, 20, 8, Math.PI), 'skin', '#b9c9c7', { p: [0, -0.022, -0.478], r: [Math.PI / 2 + 0.3, 0, Math.PI], s: [1, 1, 0.8] });
     },
-    draw(g, W, H) { g.strokeStyle = '#eef6f3'; g.lineWidth = 7; g.beginPath(); g.moveTo(W * 0.22, H * 0.42); g.lineTo(W, H * 0.47); g.stroke(); },
+    draw(g, W, H) { g.fillStyle = 'rgba(24,58,66,.55)'; for (let i = 0; i < 9; i++) { g.beginPath(); g.ellipse(W * (0.27 + i * 0.08), 0, 12, H * 0.27, 0, 0, TAU); g.fill(); } g.strokeStyle = '#f6fffb'; g.lineWidth = 11; g.beginPath(); g.moveTo(W * 0.22, H * 0.42); g.lineTo(W, H * 0.47); g.stroke(); },
   },
   uer: {
     prof: [[0, 0.02, 0.03, 0.022], [0.06, 0.07, 0.085, 0.06], [0.2, 0.15, 0.14, 0.1], [0.38, 0.19, 0.17, 0.11], [0.6, 0.135, 0.12, 0.075], [0.86, 0.048, 0.045, 0.028], [1, 0.03, 0.03, 0.016]], end: 0.35,
@@ -85,7 +86,7 @@ const SPEC: Record<FishId, Spec> = {
       for (const s of [-1, 1]) { b.add(cone(0.015, 0.075, 8), 'gloss', '#fff2c8', { p: [s * 0.036, -0.005, -0.528], r: [Math.PI, 0, s * -0.1] }); b.add(cone(0.015, 0.08, 8), 'gloss', '#fff2c8', { p: [s * 0.058, -0.052, -0.52], r: [0, 0, s * -0.16] }); } teeth(b, 3, 0.02, -0.062, -0.522, 0.035, 1, 0.3, '#f1e2b0', 0.009);
       brow(b, 0.056, 0.144, -0.44, 0.06, -0.5, '#1c2430', 0.013, 0.35);
     },
-    draw(g, W, H, r) { for (let i = 0; i < 11; i++) { g.fillStyle = 'rgba(26,34,48,.46)'; g.beginPath(); g.ellipse(W * (0.22 + i * 0.075), H * 0.28, 11, H * 0.34, r.range(-0.15, 0.15), 0, TAU); g.fill(); } spots(g, r, 70, 0, W, 0, H * 0.8, 1.5, 5, 'rgba(20,28,40,.35)'); },
+    draw(g, W, H, r) { for (let i = 0; i < 11; i++) { g.fillStyle = 'rgba(22,30,52,.72)'; g.beginPath(); g.ellipse(W * (0.22 + i * 0.075), H * 0.28, 12, H * 0.34, r.range(-0.15, 0.15), 0, TAU); g.fill(); } spots(g, r, 70, 0, W, 0, H * 0.8, 1.5, 5, 'rgba(20,28,40,.35)'); },
   },
   breiflabb: {
     prof: [[0, 0.02, 0.05, 0.16], [0.05, 0.08, 0.075, 0.27], [0.2, 0.135, 0.09, 0.355], [0.4, 0.12, 0.09, 0.285], [0.58, 0.082, 0.075, 0.13], [0.8, 0.05, 0.05, 0.06], [1, 0.026, 0.026, 0.02]], end: 0.36,
@@ -102,9 +103,10 @@ const SPEC: Record<FishId, Spec> = {
       for (let i = 0; i < 22; i++) { const a = -1.95 + i / 21 * 3.9, x = Math.sin(a) * 0.34, z = -0.24 - Math.cos(a) * 0.17; b.add(cone(0.011, 0.045, 5), 'skin', '#7d5838', { p: [x, -0.028, z], r: [0, 0, -Math.sign(x) * 1.7] }); }
       for (const [x, z] of [[0.06, -0.36], [-0.17, -0.18], [0.2, -0.17], [-0.05, -0.13], [0.11, -0.06], [-0.12, -0.02]] as const) b.add(sph(0.017, 10, 8), 'skin', '#8c6547', { p: [x, 0.125, z] });
     },
-    draw(g, W, H, r) { spots(g, r, 120, 0, W, 0, H * 0.7, 4, 15, 'rgba(40,22,8,.35)'); spots(g, r, 60, 0, W, 0, H * 0.6, 3, 8, 'rgba(196,154,104,.4)'); }, scales: false,
+    draw(g, W, H, r) { spots(g, r, 120, 0, W, 0, H * 0.7, 4, 15, 'rgba(40,22,8,.35)'); spots(g, r, 60, 0, W, 0, H * 0.6, 4, 11, 'rgba(244,206,146,.62)'); }, scales: false,
   },
   laks: {
+    txt: [0.5244, 0.4264, 0.0645, 0.0664],
     prof: [[0, 0.018, 0.022, 0.018], [0.06, 0.05, 0.055, 0.045], [0.2, 0.108, 0.11, 0.08], [0.42, 0.142, 0.138, 0.092], [0.64, 0.105, 0.1, 0.064], [0.87, 0.045, 0.043, 0.026], [1, 0.034, 0.034, 0.016]], end: 0.38,
     eyes: eye2(0.056, 0.055, -0.355, 0.056, 0.8), mouth: { p: [0, -0.012, -0.482], w: 0.05, h: 0.05, pitch: 0.1, lip: '#ff9d80' }, spine: [0, 0.145, -0.05],
     extra(b) {
@@ -127,7 +129,7 @@ const SPEC: Record<FishId, Spec> = {
       const c = '#494a2e'; for (const s of [-1, 1]) { const e: [number, number][] = [[-0.3, 0.1]]; for (let i = 0; i <= 9; i++) { const u = i / 9; e.push([-0.24 + u * 0.56, 0.15 + Math.sin(u * Math.PI * 0.93) * 0.175 + (i % 2) * 0.008 - u * 0.09]); } e.push([0.34, 0.03]); addFin(b, e, c, { r: [0, 0, s * -Math.PI / 2] }, 0.009); }
       addFin(b, [[0.35, 0.03], [0.44, 0.11], [0.5, 0.125], [0.48, 0], [0.5, -0.125], [0.44, -0.11], [0.35, -0.03]], c, { r: [0, 0, Math.PI / 2] }, 0.01); addFin(b, [[0, 0], [0.03, 0.05], [0.13, 0.06], [0.1, 0]], c, { p: [0.11, 0.04, -0.2], r: [0, -0.4, -0.7] }); brow(b, 0.03, 0.105, -0.36, 0.045, 0.25, '#2a2a18', 0.009, 0.2);
     },
-    draw(g, W, H, r) { spots(g, r, 130, 0, W, 0, H * 0.46, 4, 16, 'rgba(32,34,16,.4)'); spots(g, r, 70, 0, W, 0, H * 0.46, 3, 10, 'rgba(190,190,130,.35)'); g.fillStyle = '#f7f4ea'; g.fillRect(0, H * 0.53, W, H); }, scales: false,
+    draw(g, W, H, r) { spots(g, r, 130, 0, W, 0, H * 0.46, 4, 16, 'rgba(32,34,16,.4)'); spots(g, r, 46, 0, W, 0, H * 0.46, 6, 17, 'rgba(236,228,150,.55)'); g.fillStyle = '#f7f4ea'; g.fillRect(0, H * 0.53, W, H); }, scales: false,
   },
   blobfisk: {
     prof: [[0, 0.1, 0.17, 0.15], [0.07, 0.2, 0.25, 0.25], [0.22, 0.27, 0.285, 0.33], [0.42, 0.25, 0.28, 0.32], [0.62, 0.17, 0.21, 0.21], [0.84, 0.075, 0.1, 0.085], [1, 0.03, 0.04, 0.025]], end: 0.4, sq: 0.85, jelly: 1, pivot: -0.05,
@@ -153,6 +155,7 @@ const SPEC: Record<FishId, Spec> = {
     draw(g, W, H, r) { spots(g, r, 60, 0, W, 0, H, 8, 26, 'rgba(255,255,255,.22)'); spots(g, r, 60, 0, W, 0, H, 3, 9, 'rgba(90,110,135,.25)'); g.strokeStyle = 'rgba(80,96,118,.35)'; g.lineWidth = 4; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(W * 0.1, H * 0.5, 210 + i * 46, -0.7, 0.7); g.stroke(); } }, scales: false,
   },
   hakjerring: {
+    txt: [0.52, 0.34, 0.19, 0.1],
     prof: [[0, 0.03, 0.02, 0.035], [0.05, 0.068, 0.045, 0.075], [0.16, 0.105, 0.085, 0.105], [0.36, 0.125, 0.112, 0.115], [0.6, 0.092, 0.085, 0.075], [0.86, 0.042, 0.036, 0.028], [1, 0.03, 0.028, 0.014]], end: 0.36, pivot: -0.15,
     eyes: eye2(0.078, 0.05, -0.38, 0.034, 0.85, { pupil: 0.7, lid: '#4f5557', lidRest: 0.4 }), mouth: null, spine: [0, 0.13, -0.1],
     extra(b) {
@@ -187,10 +190,13 @@ function bodyGeo(s: Spec): THREE.BufferGeometry {
   }
   return grid(rows, false, (i, j) => uvs[j]![i]!);
 }
+/** Løfter mørke fiskefarger så ryggen leses mot mørkt hav på 3 til 10 meter. Lyse farger får være i fred. */
+const _hsl = { h: 0, s: 0, l: 0 };
+function pop(c: string, min: number): string { const q = new THREE.Color(c); q.getHSL(_hsl, THREE.SRGBColorSpace); if (_hsl.l < min) q.setHSL(_hsl.h, Math.min(0.85, _hsl.s * 1.35 + 0.03), _hsl.l + (min - _hsl.l) * 0.8, THREE.SRGBColorSpace); return `#${q.getHexString()}`; }
 function bodyTex(id: FishId, mut: Mutation | null): THREE.CanvasTexture {
   return once(`fisktex:${id}:${mut}`, () => canvasTex(512, 256, (g, W, H) => {
     const s = FISH[id].shape, sp = SPEC[id], r = new Rng(id.length * 77 + id.charCodeAt(0));
-    const l = g.createLinearGradient(0, 0, 0, H); l.addColorStop(0, s.accent); l.addColorStop(0.2, s.color); l.addColorStop(0.48, s.color); l.addColorStop(0.72, s.belly); l.addColorStop(1, s.belly); g.fillStyle = l; g.fillRect(0, 0, W, H);
+    const l = g.createLinearGradient(0, 0, 0, H); const back = pop(s.color, 0.5), ridge = pop(s.accent, 0.36); l.addColorStop(0, ridge); l.addColorStop(0.14, back); l.addColorStop(0.44, back); l.addColorStop(0.66, s.belly); l.addColorStop(1, s.belly); g.fillStyle = l; g.fillRect(0, 0, W, H);
     if (sp.scales !== false) for (let y = 0; y < 24; y++) for (let x = 0; x < 40; x++) { const px = W * 0.22 + x * 11 + (y % 2) * 5.5, py = y * 11; g.strokeStyle = `rgba(${y < 13 ? '255,255,255' : '60,70,80'},.17)`; g.lineWidth = 1.6; g.beginPath(); g.arc(px, py, 6.5, -1.2, 1.2); g.stroke(); }
     sp.draw(g, W, H, r);
     if (sp.scales !== false) { g.strokeStyle = 'rgba(20,24,30,.42)'; g.lineWidth = 5; g.beginPath(); g.ellipse(W * 0.155, H * 0.52, 44, H * 0.36, 0, -1.15, 1.2); g.stroke(); g.fillStyle = 'rgba(255,90,90,.2)'; g.beginPath(); g.ellipse(W * 0.12, H * 0.56, 26, 24, 0, 0, TAU); g.fill(); }
@@ -212,16 +218,21 @@ const sparkMat = () => once('glittermat', () => new THREE.SpriteMaterial({ map: 
 
 interface Bend { bend: { value: number }; sag: { value: number } }
 /** Myk bøy bakover i kroppen, og litt sig når noen bærer den. */
-function bendy(m: THREE.MeshStandardMaterial, u: Bend, pivot: number, len: number, ghost: boolean) {
+function bendy(m: THREE.MeshStandardMaterial, u: Bend, pivot: number, len: number, ghost: boolean, txt?: [number, number, number, number]) {
   rim(m, ghost ? 2.5 : 0.9); const base = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     base.call(m, s, r); s.uniforms.uBend = u.bend; s.uniforms.uSag = u.sag;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nuniform float uBend; uniform float uSag;\nfloat bk(float z){ return max(0.0, (z - (${pivot.toFixed(4)})) / ${len.toFixed(4)}); }`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{ float a = uBend * bk(position.z) * 1.7; float c = cos(a), q = sin(a); objectNormal = vec3(objectNormal.x * c + objectNormal.z * q, objectNormal.y, objectNormal.z * c - objectNormal.x * q); }')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n{ float k = bk(position.z), a = uBend * k, d = max(0.0, position.z - (${pivot.toFixed(4)})), c = cos(a * 1.7), q = sin(a * 1.7); transformed.x = position.x * c + sin(a) * d; transformed.z = position.z - d + cos(a) * d - position.x * q; transformed.y -= uSag * position.z * position.z / ${len.toFixed(4)}; }`);
+    if (txt) { // teksten ligger på begge sider av fisken: speil den tilbake på høyresiden
+      const [x, y, a, b] = txt.map((q) => q.toFixed(4));
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSide;').replace('#include <begin_vertex>', 'vSide = position.x;\n#include <begin_vertex>');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSide;').replace('#include <map_fragment>', `vec2 mu = vMapUv; if (vSide > 0.0 && abs(mu.x - ${x}) < ${a} && abs(1.0 - mu.y - ${y}) < ${b}) mu.x = 2.0 * ${x} - mu.x;\n diffuseColor *= textureGrad(map, mu, dFdx(vMapUv), dFdy(vMapUv));`);
+    }
     if (ghost) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 1.6); outgoingLight += vec3(0.25, 1.0, 0.9) * fr * 1.1;\n#include <opaque_fragment>`).replace('#include <alphahash_fragment>', `{ float fr2 = 1.0 - saturate(dot(normalize(vNormal), normalize(vViewPosition))); diffuseColor.a = mix(0.62, 1.0, fr2); }\n#include <alphahash_fragment>`);
   };
-  m.customProgramCacheKey = () => `fisk:${pivot.toFixed(4)}:${len.toFixed(4)}:${ghost}`;
+  m.customProgramCacheKey = () => `fisk:${pivot.toFixed(4)}:${len.toFixed(4)}:${ghost}:${txt ?? ''}`;
 }
 
 export function makeFish(id: FishId, mut: Mutation | null = null): FishModel {
@@ -241,7 +252,7 @@ export function makeFish(id: FishId, mut: Mutation | null = null): FishModel {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
     if (mut === 'gyllen') m.setValues({ metalness: 0.5, roughness: 0.2, emissive: '#7a4a00', emissiveIntensity: 0.55 });
     if (ghost) m.setValues({ alphaHash: true, color: '#7ff5ea', emissive: '#1fc7bd', emissiveIntensity: 0.55, roughness: 0.3 });
-    bendy(m, u, pivot, len, ghost); mats.push(m); return m;
+    bendy(m, u, pivot, len, ghost, o.map ? sp.txt : undefined); mats.push(m); return m;
   };
   const bm = mk({ map: bodyTex(id, mut), roughness: id === 'manefisk' || id === 'hakjerring' ? 0.5 : 0.3 }); if (mut === 'eksplosiv') bm.setValues({ emissiveMap: crackTex(), emissive: '#ffffff' });
   const add = (geo: THREE.BufferGeometry, m: THREE.Material) => { const x = new THREE.Mesh(geo, m); x.castShadow = !ghost; x.receiveShadow = !ghost; inner.add(x); return x; };

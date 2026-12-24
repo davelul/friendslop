@@ -94,7 +94,7 @@ else if (show === 'fisk') {
   modes.forEach((o, i) => {
     const st = stage([0, 1.35, 0], [0, 1.1, -5], 70, 'hav', 5), h = models.makeHands(); h.setLook(N('color', 0));
     const at = t0 + i * (q.has('one') ? dts : 0) + (o.swing && !q.has('one') ? 0.13 : 0);
-    cells.push({ ...st, hud: h, at, step: (dt, t) => h.update({ tool: S('tool', 'stang') as Tool, carry: q.has('carry'), charge: N('charge', 0), tension: N('tension', 0), reeling: q.has('reeling'), helm: q.has('helm'), speed: N('speed', 0), night, hidden: false, ...o, swing: (o.swing ?? (q.has('swing') ? 1 : 0)) && t >= 1 ? 1 : 0 }, dt, t) });
+    cells.push({ ...st, hud: h, at, step: (dt, t) => h.update({ tool: S('tool', 'stang') as Tool, carry: q.has('carry'), charge: N('charge', 0), tension: N('tension', 0), reeling: q.has('reeling'), helm: q.has('helm'), boat: S('boat', 'jolle') as 'jolle' | 'sjark', speed: N('speed', 0), night, hidden: false, ...o, swing: (o.swing ?? (q.has('swing') ? 1 : 0)) && t >= 1 ? 1 : 0 }, dt, t) });
   });
 }
 

@@ -72,7 +72,7 @@ export class Hud {
 
   update(d: HudData) {
     const { n } = this, { s, g, pl, line } = d, boat = s.boat, gull = pl.mode === 'maake', fish = line && line.pid === d.me ? line : null, now = performance.now();
-    n.all.c('tom', false).c('måke', gull).c('ror', pl.helm).c('kampmodus', !!fish && fish.s === 'kamp').c('mørkt', g.phase === 'natt' || s.storm > .6);
+    n.all.c('tom', false).c('måke', gull).c('ror', pl.helm).c('kampmodus', !!fish && fish.s === 'kamp').c('klepper', !!fish && fish.s === 'kamp' && fish.land > 0).c('bærer', !!pl.carry).c('mørkt', g.phase === 'natt' || s.storm > .6);
 
     // --- midt i bildet ---
     const st = fish?.s;
@@ -103,7 +103,7 @@ export class Hud {
     n.inni.a('transform', `rotate(${(-boat.heel * DEG).toFixed(1)} 100 104) translate(0 ${(30 - boat.water * 46).toFixed(1)})`);
 
     // --- spiller ---
-    n.hpF.s('transform', `scaleX(${(Math.max(0, pl.hp) / 100).toFixed(2)})`); n.hp.c('ille', pl.hp < 35);
+    n.hpF.s('transform', `scaleX(${(Math.max(0, pl.hp) / 100).toFixed(2)})`); n.hp.c('ille', pl.hp < 35).c('hel', pl.hp > 99);
     n.luft.show(pl.mode === 'uti'); n.luftF.s('transform', `scaleX(${Math.max(0, pl.air).toFixed(2)})`); n.luft.c('ille', pl.air < .35);
     n.low.c('på', pl.hp < 35 && !gull); n.sea.c('på', pl.mode === 'uti').s('--luft', (1 - pl.air).toFixed(1));
     for (const q of this.slots) q.c('på', q.e.dataset.t === pl.tool && !pl.carry && !pl.helm);

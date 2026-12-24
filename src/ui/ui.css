@@ -192,3 +192,11 @@ html { font-size: clamp(11.2px, min(1vw, 1.7778vh), 60px); }
 }
 @media (max-width: 560px) { html { font-size: clamp(6.6px, 1.95vw, 11px); } .planke-skilt { min-width: 0; } .kompass { width: 20rem; margin-left: -4rem; } .plansje ul { grid-template-columns: repeat(3, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .sh *, .sh *::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01s !important; } .speil { animation: none; } }
+
+/* Rydd plass når noe viktigere skjer midt i bildet */
+.kort, .belte, .hp { transition: opacity .15s; }
+.hp.hel, .bærer .belte { opacity: 0; } .klepper .kamp :is(svg, .ord, .dist) { visibility: hidden; }
+.klepper .klepp { height: 3rem; box-shadow: 0 .4rem .9rem #0009; } .klepper .klepp span { font-size: 1.7rem; }
+.grepet :is(.lapper, .skilt, .boks-plass, .midtord, .mini, .belte, .sikte, .oppdrag) { opacity: 0; animation: none; }
+.grepet .tips { font-size: 1.5em; margin-bottom: 4rem; } .grepet .tips p { transform: scale(1.5); animation: skjelv .08s linear infinite alternate; }
+.fyr { top: 2.5rem; } .havnavstand { top: 4.9rem; } .kompass { clip-path: inset(-1rem 0 -6rem 0); z-index: 1; }

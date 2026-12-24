@@ -104,6 +104,6 @@ export function stepBody(b: Body, c: Ctl, boat: Place, others: Vec3[], m: MoveMo
 }
 /** Nærmeste sted på dekk når noen klatrer om bord. */
 export function boardingPoint(def: BoatDef, l: Vec3): Vec3 {
-  const z = clamp(l[2], -def.length * 0.36, def.length * 0.4), h = Math.max(0.05, halfWidth(def, z) * 0.25);
+  const z = clamp(l[2], -def.length * 0.36, def.length * 0.4), h = Math.max(0.05, halfWidth(def, z) * 0.12);
   const p: Vec3 = [clamp(l[0], -h, h), def.deckY + 0.02, z]; pushOutBoxes(def, p, RADIUS, 0); p[0] = clamp(p[0], -h - 0.15, h + 0.15); return p;
 }

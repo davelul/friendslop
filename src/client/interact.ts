@@ -25,6 +25,8 @@ export function actions(lp: LocalPlayer, s: Snapshot, g: GameState, look: Vec3, 
     else { const l = toLocal(pl, b.p); if (insideHull(def, l[0], l[2], -1.45)) out.push(g.upgrades.blyhyre && me.air < 0.75 ? { key: '!', text: 'Blyhyret er for tungt. Rop på noen', cmd: { k: 'honk' } } : { key: 'E', text: 'Klatre om bord', cmd: { k: 'climb' } }); }
     return out;
   }
+  if (s.dr?.grab && s.dr.victim === lp.me) return [{ key: 'KLIKK', text: `Vri deg løs! ${Math.round(s.dr.free * 100)} %`, cmd: { k: 'swing' } }];
+  if (b.down > 0.1) return out;
   const line = s.ln.find((l) => l.pid === lp.me), motor = def.stations[0]!, near = (p: Vec3, r: number) => Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) < r;
   const carry = me.carry ? s.it.find((i) => i.id === me.carry) : null;
   if (line && line.land > 0) { out.push({ key: 'E', text: 'Hold: hal storfisken over ripa', cmd: { k: 'klepp' }, hold: true }); return out; }
@@ -36,8 +38,9 @@ export function actions(lp: LocalPlayer, s: Snapshot, g: GameState, look: Vec3, 
     out.push({ key: 'Q', text: 'Slipp', cmd: { k: 'drop' } }); return out;
   }
   if (!me.helm) { const i = pickable(2.3); if (i && !(line && line.s !== 'venter')) out.push({ key: 'E', text: i.kind === 'mine' ? 'Ta mina. Fort!' : `Ta ${itemName(i)} (${kgText(i.kg)}, ${kr(i.value)})`, cmd: { k: 'pick', item: i.id } }); }
-  const w = def.stations.find((x) => x.id === 'winsj'); if (w && near(w.pos, w.radius)) out.push({ key: 'E', text: 'Bruk vinsjen', cmd: { k: 'winch' } });
-  if (near(motor.pos, motor.radius)) { out.push({ key: 'E', text: s.boat.engine ? 'Stopp motoren' : g.boat === 'jolle' ? 'Rykk i startsnora' : 'Start motoren', cmd: { k: 'motor' } }); if (!me.helm && !s.pl.some((p) => p.helm)) out.push({ key: 'F', text: 'Ta roret', cmd: { k: 'helm', on: true } }); }
+  const w = def.stations.find((x) => x.id === 'winsj'); if (w && !me.helm && near(w.pos, w.radius)) out.push({ key: 'E', text: 'Bruk vinsjen', cmd: { k: 'winch' } });
+  const aim = (p: Vec3) => { const d = sub(toWorld(pl, p), eyeW); return dot(norm([d[0], 0, d[2]]), norm([look[0], 0, look[2]])) > 0.35 || Math.hypot(p[0] - b.p[0], p[2] - b.p[2]) < 0.45; };
+  if (near(motor.pos, motor.radius) && (me.helm || (!line && aim(motor.pos)))) { out.push({ key: 'E', text: s.boat.engine ? 'Stopp motoren' : g.boat === 'jolle' ? 'Rykk i startsnora' : 'Start motoren', cmd: { k: 'motor' } }); if (!me.helm && !s.pl.some((p) => p.helm)) out.push({ key: 'F', text: 'Ta roret', cmd: { k: 'helm', on: true } }); }
   if (me.helm) out.push({ key: 'F', text: 'Slipp roret', cmd: { k: 'helm', on: false } });
   const seen = new Set<string>(); return out.filter((a) => !seen.has(a.key) && seen.add(a.key));
 }

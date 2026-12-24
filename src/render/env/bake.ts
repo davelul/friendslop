@@ -19,8 +19,18 @@ export class FsPass {
     r.autoClear = ac;
   }
 }
+/**
+ * Materiale uten threes egne tillegg. Vanlige materialer bygges på nytt når antall lys i scenen endrer seg (båtbytte, ny kvalitet),
+ * disse gjør det aldri. Derfor hakker ikke havet når noen kjøper sjark.
+ */
+const PRE = 'precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;\n#define texture2D texture\n';
+export const rawMat = (p: THREE.ShaderMaterialParameters) => new THREE.RawShaderMaterial({
+  ...p, glslVersion: THREE.GLSL3,
+  vertexShader: PRE + '#define attribute in\n#define varying out\nuniform mat4 projectionMatrix,viewMatrix; uniform vec3 cameraPosition; in vec3 position;\n' + p.vertexShader,
+  fragmentShader: PRE + '#define varying in\n#define gl_FragColor fragOut\nlayout(location=0) out highp vec4 fragOut; uniform mat4 viewMatrix; uniform vec3 cameraPosition;\n' + p.fragmentShader,
+});
 export const fsMat = (frag: string, uniforms: Record<string, THREE.IUniform> = {}, extra: THREE.ShaderMaterialParameters = {}) =>
-  new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: 'varying vec2 vUv;\n' + frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
+  rawMat({ vertexShader: FS_VERT, fragmentShader: 'varying vec2 vUv;\n' + frag, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
 
 export const NOISE_GLSL = /* glsl */`
 uvec2 pcg2(uvec2 v){ v=v*1664525u+1013904223u; v.x+=v.y*1664525u; v.y+=v.x*1664525u; v=v^(v>>16u); v.x+=v.y*1664525u; v.y+=v.x*1664525u; v=v^(v>>16u); return v; }
@@ -40,13 +50,13 @@ vec3 vor(vec2 p, vec2 per, float s){
 }`;
 
 const RIPPLE = NOISE_GLSL + /* glsl */`
-// Strukne, silkeaktige krusninger med skarpe rygger
+// Krapp småsjø: mange korte bølger i vifte rundt y-aksen, med spisse kammer og runde daler. Ingen strekk, så den ser ikke kjemmet ut.
 float H(vec2 u){
-  vec2 w=vec2(fbm(u*vec2(3.,5.),vec2(3.,5.),1.,3), fbm(u*vec2(3.,5.),vec2(3.,5.),11.,3));
-  vec2 q=u+w*vec2(.10,.055);
-  float h=0., a=.55; vec2 f=vec2(3.,9.);
-  for(int i=0;i<5;i++){ float n=pn(q*f,f,20.+float(i)*3.); float r=1.-abs(n)*1.55; r=r*r*(.65+.35*pn(q*f*.5+.0,max(floor(f*.5),1.),50.)); h+=a*r; q+=vec2(n,-n)*.012/float(i+1); f*=vec2(2.,2.); a*=.40; }
-  return h;
+  vec2 w=vec2(fbm(u*4.,vec2(4.),1.,3),fbm(u*4.,vec2(4.),11.,3)); vec2 q=u+w*.030; float h=0.,A=0.;
+  for(int i=0;i<30;i++){ vec2 r=h22(vec2(float(i),3.),60.), r2=h22(vec2(float(i),9.),61.); float K=3.2*pow(1.115,float(i));
+    float an=(r.x+r.y-1.)*1.75; vec2 k=floor(vec2(sin(an),cos(an))*K+.5); float l=max(length(k),1.); float a=pow(l,-1.12);
+    float s=.5+.5*sin(6.2831853*(dot(k,q)+r2.x)); float env=.55+.9*pn(u*3.,vec2(3.),70.+float(i)); h+=a*env*(s*s*.62+s*s*s*s*.38); A+=a; }
+  return h/A*1.55;
 }
 void main(){
   float e=1./512.;
@@ -69,8 +79,8 @@ void main(){
   float fine=lace(vUv+w2*.03,vec2(24.),61.,3.6)*.65+lace(vUv+w2*.01,vec2(52.),62.,3.2)*.35;
   float soft=fbm(vUv*3.+w*.6,vec2(3.),71.,6)*.5+.5;
   // Trevler: tynne tråder på langs av y
-  vec2 qs=vUv+vec2(w.x*.05+w2.x*.012,0.);
-  float st=0.,a=.6; vec2 f=vec2(18.,2.); for(int i=0;i<4;i++){ float n=pn(qs*f,f,90.+float(i)); st+=a*pow(max(1.-abs(n)*1.8,0.),3.); f*=vec2(2.,2.); a*=.55; }
+  vec2 qs=vUv+w*.16+w2*.03;
+  float st=0.,a=.6; vec2 f=vec2(7.,4.); for(int i=0;i<4;i++){ float n=pn(qs*f,f,90.+float(i)); st+=a*pow(max(1.-abs(n)*1.8,0.),3.); f*=vec2(2.,2.); a*=.55; }
   gl_FragColor=vec4(clamp(L,0.,1.),clamp(fine,0.,1.),clamp(soft,0.,1.),clamp(st,0.,1.));
 }`;
 

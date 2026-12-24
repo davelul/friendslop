@@ -327,7 +327,7 @@ export const put = <T extends THREE.Object3D>(o: T, p?: V3, r?: V3, s?: number |
 /* ---------------------------------------------------------------- lyshalo */
 export const haloTex = () => once('halo', () => canvasTex(128, 128, (g) => {
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.18, 'rgba(255,255,255,.45)'); r.addColorStop(0.5, 'rgba(255,255,255,.1)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  for (let i = 0; i <= 12; i++) { const q = i / 12; r.addColorStop(q, `rgba(255,255,255,${((1 - q) ** 3 * 0.9 * (q < 0.98 ? 1 : 0)).toFixed(4)})`); }
   g.fillStyle = r; g.fillRect(0, 0, 128, 128);
 }));
 export function halo(color: Col, size: number): THREE.Sprite {
@@ -336,14 +336,14 @@ export function halo(color: Col, size: number): THREE.Sprite {
 }
 
 /* ---------------------------------------------------------------- røykdotter og små partikler */
-/** Tegneserierøyk: runde dotter som vokser og krymper. Alt i foreldrerommet, ingen allokering per bilde. */
+/** Tegneserierøyk: ugjennomsiktige blomkåldotter som popper opp, vokser litt og krymper bort. Ingen allokering per bilde. */
+const puffGeo = () => once('puffgeo', () => { const b = new Build(); for (const [x, y, z, r] of [[0, 0, 0, 0.72], [0.5, 0.12, 0.1, 0.48], [-0.46, 0.05, 0.22, 0.52], [0.05, 0.5, -0.12, 0.5], [-0.08, -0.12, -0.52, 0.46], [0.12, -0.2, 0.5, 0.44]] as const) b.add(sph(r, 14, 10), 'matte', '#fff', { p: [x, y, z] }); return b.geo(); });
 export class Puffs {
   readonly mesh: THREE.InstancedMesh;
   private a: Float32Array; private i = 0; private acc = 0;
-  constructor(private n: number, color: Col, opacity = 0.75, order = 5) {
-    const m = opacity < 1 ? new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false }) : new THREE.MeshLambertMaterial({ color });
-    this.mesh = new THREE.InstancedMesh(once('puffgeo', () => lump(sph(1, 16, 12), 0.34, 1.7, 3)), m, n);
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.a = new Float32Array(n * 9);
+  constructor(private n: number, color: Col) {
+    this.mesh = new THREE.InstancedMesh(puffGeo(), rim(new THREE.MeshStandardMaterial({ color, roughness: 1 }), 1.2), n);
+    this.mesh.frustumCulled = false; this.a = new Float32Array(n * 9);
     _m.makeScale(0, 0, 0); for (let k = 0; k < n; k++) this.mesh.setMatrixAt(k, _m);
   }
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number) {
@@ -358,8 +358,8 @@ export class Puffs {
       const o = k * 9; if (a[o + 6]! <= 0) { _m.makeScale(0, 0, 0); this.mesh.setMatrixAt(k, _m); continue; }
       any = true; a[o + 6]! -= dt; a[o + 4]! -= gravity * dt;
       a[o]! += a[o + 3]! * dt; a[o + 1]! += a[o + 4]! * dt; a[o + 2]! += a[o + 5]! * dt;
-      const u = 1 - Math.max(0, a[o + 6]!) / a[o + 7]!, s = a[o + 8]! * (grow ? Math.min(1, u * 3 + 0.35) * (1 + u) * (1 - u * u * u) : 1 - u * u);
-      _m.makeScale(s, s, s); _m.setPosition(a[o]!, a[o + 1]!, a[o + 2]!); this.mesh.setMatrixAt(k, _m);
+      const u = 1 - Math.max(0, a[o + 6]!) / a[o + 7]!, s = a[o + 8]! * (grow ? sstep(-0.05, 0.16, u) * (1 + u * 0.9) * (1 - sstep(0.4, 1, u)) : 1 - u * u);
+      _e.set(k * 1.7, k * 2.4 + u * 1.2, k); _m.makeRotationFromEuler(_e); _m.scale(_s.setScalar(s)); _m.setPosition(a[o]!, a[o + 1]!, a[o + 2]!); this.mesh.setMatrixAt(k, _m);
     }
     this.mesh.visible = any; if (any) this.mesh.instanceMatrix.needsUpdate = true;
   }

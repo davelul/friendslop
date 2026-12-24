@@ -175,10 +175,11 @@ export class Boards { // kobler, pause, feil
   }
   connect(t?: string) { this.kt.textContent = t || 'Kaster ut snøret og håper noen tar det.'; }
   error(t: string) { this.ft.textContent = t || 'Noe røyk. Vi vet ikke hva.'; this.feil.classList.remove('av'); (this.feil.querySelector('button') as HTMLElement).focus(); }
+  solo = false;
   setPause(on: boolean, sea: boolean) {
     this.pause.classList.toggle('av', !on); if (!on) { this.built = false; return; } if (this.built) return; this.built = true;
     this.pause.replaceChildren(h('div', { class: 'ark' },
-      h('header', null, h('h2', null, 'Pause'), h('p', null, sea ? 'Bare for deg. Havet fortsetter.' : 'Fiskemottaket venter.')),
+      h('header', null, h('h2', null, 'Pause'), h('p', null, sea ? this.solo ? 'Havet venter på deg. Det er tålmodig.' : 'Bare for deg. Havet fortsetter.' : 'Fiskemottaket venter.')),
       btn('planke gul stor', () => this.backFromPause(), sea ? 'Klikk for å fortsette' : 'Tilbake'),
       h('div', { class: 'to' }, h('div', { class: 'panel' }, settingsPanel(this.x)), keyTable()),
       btn('dymo rød', () => this.x.cb.leave(), 'Forlat båten')));

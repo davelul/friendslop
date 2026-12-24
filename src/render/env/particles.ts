@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Rng } from '../../sim/math';
+import { rawMat } from './bake';
 import { WAVE_COUNT } from '../../sim/waves';
 
 /** Tegner et lite ark med malte former: 0 skumdott, 1 dråpesky, 2 dråpe, 3 røyk/ild, 4 ring, 5 gnist, 6 skumfille, 7 dis */
@@ -44,7 +45,7 @@ export class Particles {
     const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.attrs = [this.px, this.vel, this.col, this.mis].map((a) => { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); return b; });
     ['aPos', 'aVel', 'aCol', 'aMis'].forEach((k, i) => g.setAttribute(k, this.attrs[i]!)); g.instanceCount = 0;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: (sheet ??= atlas()) }, uLit: { value: new THREE.Color(1, 1, 1) } } });
+    this.mat = rawMat({ vertexShader: PV, fragmentShader: PF, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: (sheet ??= atlas()) }, uLit: { value: new THREE.Color(1, 1, 1) } } });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.name = 'partikler';
   }
   /** kind: rute i arket. grow: størrelse/s. drag 1/s. grav m/s². stretch: strekk med farten. add 0..1 */
@@ -79,13 +80,13 @@ export class Rain {
     const mk = (n: number) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quad); g.setIndex([0, 1, 2, 0, 2, 3]); const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = rng.next(); g.setAttribute('h', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = 0; return g; };
     this.rg = mk(maxR); this.sg = mk(maxS);
     this.u = { uT: { value: 0 }, uW2: { value: new THREE.Vector3() }, uC: { value: new THREE.Color() }, uA: { value: 0 }, uOffs: { value: new THREE.Vector3() }, uW: waveU.uW!, uWp: waveU.uWp! };
-    const rm = new THREE.ShaderMaterial({
+    const rm = rawMat({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */`attribute vec4 h; uniform vec3 uW2,uOffs; varying float vA; varying vec2 vP; void main(){ vec3 B=vec3(26.,20.,26.); vec3 p=mod(h.xyz*B+uOffs*(.85+.3*h.w)-cameraPosition,B)-B*.5+cameraPosition; vec3 v=normalize(uW2); vec3 toC=normalize(cameraPosition-p); vec3 s=normalize(cross(v,toC)); float d=distance(p,cameraPosition);
         p+=v*position.y*(.20+.22*h.w)+s*position.x*(.0022+d*.0008); vP=position.xy; vA=smoothstep(1.4,4.5,d)*smoothstep(13.,8.,d)*(.45+.55*h.w); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
       fragmentShader: /* glsl */`uniform vec3 uC; uniform float uA; varying float vA; varying vec2 vP; void main(){ gl_FragColor=vec4(uC*uA*vA*(1.-abs(vP.x))*(1.-vP.y*vP.y),1.); }`,
     });
-    const sm = new THREE.ShaderMaterial({
+    const sm = rawMat({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */`attribute vec4 h; uniform vec4 uW[${WAVE_COUNT}]; uniform vec2 uWp[${WAVE_COUNT}]; uniform float uT; varying vec2 vP; varying float vL,vA; void main(){ float ph=uT*2.6+h.w*7.; float cyc=floor(ph); vL=fract(ph); vec2 q=fract(h.xy+vec2(cyc*.618,cyc*.383)+h.zw*.37); 
         vec2 r=(q-.5)*24.; r+=cameraPosition.xz; vec3 p=vec3(r.x,0.,r.y); for(int i=0;i<${WAVE_COUNT};i++){ vec4 w=uW[i]; float f=w.z*dot(w.xy,r)+uWp[i].x,s=sin(f)*uWp[i].y*w.w; p.x-=w.x*s; p.z-=w.y*s; p.y+=w.w*cos(f); }
@@ -108,7 +109,7 @@ export class Bolts {
     this.a = new Float32Array(this.max * 3); this.b = new Float32Array(this.max * 3); this.w = new Float32Array(this.max * 3);
     const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.at = [this.a, this.b, this.w].map((x) => { const q = new THREE.InstancedBufferAttribute(x, 3); q.setUsage(THREE.DynamicDrawUsage); return q; }); g.setAttribute('aA', this.at[0]!); g.setAttribute('aB', this.at[1]!); g.setAttribute('aW', this.at[2]!);
-    this.mat = new THREE.ShaderMaterial({
+    this.mat = rawMat({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       vertexShader: /* glsl */`attribute vec3 aA,aB,aW; varying float vS,vI,vH; void main(){ vec3 d=aB-aA; float L=length(d); vec3 dn=d/max(L,1e-4); vec3 s=normalize(cross(dn,cameraPosition-aA)); vec3 p=mix(aA-dn*aW.x*.2,aB+dn*aW.x*.2,position.x)+s*position.y*aW.x; vS=position.y; vI=aW.y; vH=aW.z; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); gl_Position.z=min(gl_Position.z,gl_Position.w*.99999); }`,
       fragmentShader: /* glsl */`varying float vS,vI,vH; void main(){ float s=min(abs(vS),1.); float core=smoothstep(.22,.08,s), gl=pow(1.-s,3.); gl_FragColor=vec4((vec3(1.)*core*9.+mix(vec3(.42,.55,1.),vec3(.35,.95,1.),vH)*gl*1.5)*vI,1.); }`,

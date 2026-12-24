@@ -27,7 +27,7 @@ export class Ui implements UiApi {
   private ashore(g: GameState) { return g.phase === 'havn' || g.phase === 'tap' || g.phase === 'seier'; }
   private toggleManual() { this.manual = !this.manual; if (this.g) this.drawPause(this.manual, !this.ashore(this.g)); }
   private unpause() { this.manual = false; if (this.g && this.ashore(this.g)) { this.drawPause(false, false); return; } this.cb.resume(); }
-  private drawPause(on: boolean, sea: boolean) { if (on === this.pauseOn) return; this.pauseOn = on; this.boards.setPause(on, sea); }
+  private drawPause(on: boolean, sea: boolean) { if (on === this.pauseOn) return; this.pauseOn = on; this.boards.solo = this.g ? this.g.players.length < 2 : false; this.boards.setPause(on, sea); }
 
   screen(s: Screen, o?: { text?: string }) {
     this.cur = s; this.menu.show(s === 'meny'); this.lob.show(s === 'lobby'); this.boards.kobler.classList.toggle('av', s !== 'kobler'); if (s === 'meny' && o?.text) this.menu.invite(o.text); if (s === 'kobler') this.boards.connect(o?.text);
@@ -37,7 +37,7 @@ export class Ui implements UiApi {
 
   hud(d: HudData) {
     const { g } = d; this.g = g; if (this.cur !== 'spill') return;
-    const land = this.ashore(g); this.el.classList.toggle('land', land);
+    const land = this.ashore(g); this.el.classList.toggle('land', land); this.el.classList.toggle('grepet', !!d.draug?.grab && d.draug.victim === d.me && d.pl.mode === 'dekk');
     if (land) {
       if (g.phase === 'havn') { this.end.hide(); this.harbor.update(g, d.me); } else { this.harbor.hide(); this.end.update(g, d.me); }
       this.unlockedAt = 0; this.pausedBy = false; if (this.pauseOn && !this.manual) this.drawPause(false, false); return;

@@ -4,14 +4,14 @@ import { DT, World } from '../sim/world';
 import { ViewBuffer, mix } from './view';
 
 export interface Session {
-  me: Pid; g: GameState | null; mission: MissionView | null; events: GameEvent[]; orders: Order[]; code: string | null; ping: number; world: World | null;
+  me: Pid; g: GameState | null; mission: MissionView | null; events: GameEvent[]; orders: Order[]; code: string | null; ping: number; world: World | null; paused: boolean;
   frame(dt: number): Snapshot | null; input(i: PlayerInput): void; cmd(c: Cmd): void; close(): void;
 }
 /** Vertens egen økt. Alene er det samme kode, bare uten nett. */
 export class HostSession implements Session {
-  me = 0; g: GameState; mission: MissionView | null = null; events: GameEvent[] = []; orders: Order[] = []; code: string | null = null; ping = 0; world: World;
+  me = 0; g: GameState; mission: MissionView | null = null; events: GameEvent[] = []; orders: Order[] = []; code: string | null = null; ping = 0; paused = false; world: World;
   private net: HostNet | null = null; private acc = 0; private last = performance.now(); private prev: Snapshot; private cur: Snapshot; private worker: Worker; private stateT = 0; private url: string;
-  constructor(profile: Profile, key: string, solo: boolean, cb: { open(code: string): void; error(t: string): void }) {
+  constructor(profile: Profile, key: string, private solo: boolean, cb: { open(code: string): void; error(t: string): void }) {
     this.world = new World((Math.random() * 2 ** 31) | 0, solo); this.world.join(0, profile, key); this.g = this.world.state(); this.prev = this.cur = structuredClone(this.world.snapshot());
     if (!solo) this.net = new HostNet({
       open: (c) => { this.code = c; cb.open(c); }, error: cb.error, full: () => this.world.online.length >= 4,
@@ -22,7 +22,7 @@ export class HostSession implements Session {
     this.url = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' })); this.worker = new Worker(this.url); this.worker.onmessage = () => { if (document.hidden) this.tick(); };
   }
   private tick() {
-    const now = performance.now(); this.acc += Math.min(0.25, (now - this.last) / 1000); this.last = now; const w = this.world;
+    const now = performance.now(); if (this.solo && (this.paused || document.hidden)) { this.last = now; return; } this.acc += Math.min(0.25, (now - this.last) / 1000); this.last = now; const w = this.world;
     while (this.acc >= DT) {
       this.acc -= DT; w.step(DT); this.prev = this.cur; this.cur = structuredClone(w.snapshot());
       for (const o of w.takeOrders()) if (o.pid === 0) this.orders.push(o.o); else this.net?.send(o.pid, { m: 'o', o: o.o });
@@ -38,7 +38,7 @@ export class HostSession implements Session {
   close() { this.worker.terminate(); URL.revokeObjectURL(this.url); this.net?.close(); }
 }
 export class JoinSession implements Session {
-  me = -1; g: GameState | null = null; mission: MissionView | null = null; events: GameEvent[] = []; orders: Order[] = []; code: string; ping = 0; world = null; private view = new ViewBuffer(0.09); private net: JoinNet;
+  me = -1; g: GameState | null = null; mission: MissionView | null = null; events: GameEvent[] = []; orders: Order[] = []; code: string; ping = 0; paused = false; world = null; private view = new ViewBuffer(0.09); private net: JoinNet;
   constructor(code: string, profile: Profile, key: string, cb: { ready(): void; error(t: string): void }) { this.code = code; this.net = new JoinNet(code, profile, key, { error: cb.error, msg: (m) => { this.on(m); if (m.m === 'hei') cb.ready(); } }); }
   private on(m: HostMsg) {
     if (m.m === 'hei') this.me = m.pid; else if (m.m === 's') { this.view.push(m.s, performance.now() / 1000); } else if (m.m === 'g') { if (!this.g || m.g.v > this.g.v) this.g = m.g; }

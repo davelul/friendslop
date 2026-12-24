@@ -42,6 +42,13 @@ export class Hull {
     const L = this.def.length / 2, tr: V3[][] = []; for (let j = 0; j <= sub; j++) { const f = mix(f0, f1, j / sub), y = mix(this.top(L), this.keel(L), f), o = mix(off0, off1, j / sub), w = this.at(0, y, o, v).x, row: V3[] = []; for (let i = 0; i <= 6; i++) row.push([w * (i / 3 - 1), y, L + o]); tr.push(row); }
     b.add(grid(tr, inside), k, c, {}, { grain: 'x', ao: inside ? 0.35 : 0.12 });
   }
+  /** Kjøl og stevn i ett, tegnet langs undersiden så det aldri blir luft imellom. */
+  spine(b: Build, k: MatKey, c: Col, w: number, depth: number, z1: number, yTop = 0.12) {
+    const L = this.def.length / 2, p: [number, number, number][] = []; for (let i = 0; i <= 10; i++) { const f = mix(yTop, 1, i / 10); p.push([mix(this.top(-L), this.keel(-L), f), -L * (1 - this.cfg.rake * f * f), this.cfg.th * (1 - f ** 5)]); } for (let i = 1; i <= 26; i++) { const z = mix(-L, z1, (i / 26) ** 1.4), u = Math.max(0, this.u(z)); p.push([this.keel(z), z * (1 - this.cfg.rake * u * u), 0]); }
+    const i0: V3[] = [], o0: V3[] = []; p.forEach(([y, z, off], i) => { const a = p[Math.max(0, i - 1)]!, e = p[Math.min(p.length - 1, i + 1)]!; let ny = -(e[1] - a[1]), nz = e[0] - a[0]; const l = Math.hypot(ny, nz) || 1; ny /= l; nz /= l; i0.push([0, y - ny * 0.05, z - nz * 0.05]); o0.push([0, y + ny * (off + depth), z + nz * (off + depth)]); });
+    const at = (r: V3[], x: number): V3[] => r.map((q) => [x, q[1], q[2]]), face = (r: V3[][], ok: (n: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) => boolean) => { let g = grid(r, false); if (!ok(g.getAttribute('normal'))) g = grid(r, true); b.add(g, k, c, {}, { grain: 'z' }); };
+    face([at(i0, w / 2), at(o0, w / 2)], (n) => n.getX(5) > 0); face([at(i0, -w / 2), at(o0, -w / 2)], (n) => n.getX(5) < 0); face([at(o0, -w / 2), at(o0, w / 2)], (n) => n.getY(p.length - 2) < 0); b.add(box(w, depth + 0.05, 0.03, 0), k, c, { p: [0, p[p.length - 1]![0] - (depth - 0.05) / 2, z1] });
+  }
   /** List rundt hele båten. sec: tverrsnitt (utover, opp) rundt høyden y(z). */
   rail(b: Build, sec: [number, number][], k: MatKey, c: Col, yOf: (z: number) => number = (z) => this.top(z)) {
     const v = new THREE.Vector3(), rows: V3[][] = []; const pts = [...sec, sec[0]!];
@@ -67,28 +74,53 @@ export class Hull {
 const lidMat = () => once('lokk', () => { const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide }); return m; });
 
 /* ------------------------------------------------------------ slagvann */
+const bilgeT = { value: 0 };
+/** Skittent slagvann: krusninger og skum regnes per piksel, resten er en vanlig flate. aF = (meter til skroget, dybde over dørken). */
+const bilgeMat = () => once('slagvann', () => {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.16, transparent: true, opacity: 0.9 });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uT = bilgeT;
+    s.vertexShader = 'attribute vec2 aF; varying vec2 vF; varying vec3 vL, vTx, vTz;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vF = aF; vL = position; vTx = normalMatrix * vec3(1.,0.,0.); vTz = normalMatrix * vec3(0.,0.,1.);');
+    s.fragmentShader = `uniform float uT; varying vec2 vF; varying vec3 vL, vTx, vTz;
+      float bh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 4375.5); }
+      float bn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(bh(i), bh(i+vec2(1,0)), f.x), mix(bh(i+vec2(0,1)), bh(i+vec2(1,1)), f.x), f.y); }
+      float bw(vec2 p){ return bn(p*7. + vec2(uT*.9, -uT*.6)) * .6 + bn(p*15. - vec2(uT*1.3, uT*.8)) * .4; }\n` + s.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        if (vF.y < 0.) discard; vec2 q = vL.xz; float silt = bn(q*2.1 + vec2(uT*.07, 0.)) * .65 + bn(q*6. - uT*.05) * .35, wv = bw(q);
+        vec3 wc = mix(vec3(.030,.105,.090), vec3(.115,.125,.060), smoothstep(.35,.75,silt)); wc *= 1. + smoothstep(.0,.35,vF.y) * -.25; wc += vec3(.10,.16,.13) * smoothstep(.62,.80,wv);
+        float edge = min(vF.x, vF.y * 1.6), fw = .026 + .040 * bn(q*9. + uT*.35), foam = 1. - smoothstep(fw, fw + .010, edge);
+        float ring = smoothstep(.012,.0,abs(edge - fw - .045 - .02*sin(uT*1.7 + q.x*4.))) * step(.45, bn(q*11. - uT*.3)); float suds = smoothstep(.76,.80, bn(q*5. + vec2(-uT*.12, uT*.09)) * .7 + bn(q*24.) * .3);
+        float fo = clamp(foam + ring * .8 + suds * .7, 0., 1.); diffuseColor.rgb = mix(wc, vec3(.62,.66,.54), fo); diffuseColor.a = mix(mix(.62, .93, smoothstep(.0,.22,vF.y)), .97, fo);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { const float e = .025; float h0 = bw(vL.xz); normal = normalize(normal - (vTx * (bw(vL.xz + vec2(e,0.)) - h0) + vTz * (bw(vL.xz + vec2(0.,e)) - h0)) * .85 * (1. - fo)); }`);
+  }; return m;
+});
 export class Bilge {
-  readonly mesh: THREE.Mesh; private pos: THREE.BufferAttribute; private nor: THREE.BufferAttribute; private rim: OP[] = []; private sx = 0; private sz = 0; private vx = 0; private vz = 0; private lvl = 0; private can: THREE.Object3D; readonly group = new THREE.Group();
-  private static R = 6; private q = new THREE.Quaternion(); private up = new THREE.Vector3();
+  readonly mesh: THREE.Mesh; private pos: THREE.BufferAttribute; private nor: THREE.BufferAttribute; private aF: THREE.BufferAttribute; private fi: number[] = []; private ry: Float32Array; private sx = 0; private sz = 0; private vx = 0; private vz = 0; private lvl = 0; private can: THREE.Object3D; readonly group = new THREE.Group();
+  private static R = 7; private q = new THREE.Quaternion(); private up = new THREE.Vector3(); private v = new THREE.Vector3(); private ph = 0; private amp = 0;
   constructor(private h: Hull) {
-    const M = 40, R = Bilge.R, v = new THREE.Vector3(); for (let i = 0; i < M; i++) { h.at(i / (M - 1) * h.n, h.def.gunwaleY, h.cfg.th * 0.5, v); this.rim.push({ x: v.x, z: v.z, nx: 0, nz: 0 }); }
-    const g = new THREE.BufferGeometry(), ix: number[] = []; this.pos = new THREE.BufferAttribute(new Float32Array((1 + M * R) * 3), 3); this.nor = new THREE.BufferAttribute(new Float32Array((1 + M * R) * 3).fill(0), 3); for (let i = 0; i < this.nor.count; i++) this.nor.setY(i, 1);
+    const M = 46, R = Bilge.R, n = 1 + M * R; for (let i = 0; i < M; i++) this.fi.push(i / (M - 1) * h.n); this.ry = new Float32Array(M).fill(h.def.deckY);
+    const g = new THREE.BufferGeometry(), ix: number[] = []; this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.nor = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.aF = new THREE.BufferAttribute(new Float32Array(n * 2), 2);
     for (let i = 0; i < M; i++) { const j = (i + 1) % M; ix.push(0, 1 + i, 1 + j); for (let r = 1; r < R; r++) { const a = 1 + (r - 1) * M + i, b = 1 + (r - 1) * M + j, c = 1 + r * M + i, d = 1 + r * M + j; ix.push(a, c, b, b, c, d); } }
-    g.setAttribute('position', this.pos); g.setAttribute('normal', this.nor); g.setIndex(ix);
-    this.mesh = new THREE.Mesh(g, once('slagvann', () => new THREE.MeshStandardMaterial({ color: '#2c8a90', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.8 }))); this.mesh.renderOrder = 1; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true;
+    g.setAttribute('position', this.pos); g.setAttribute('normal', this.nor); g.setAttribute('aF', this.aF); g.setIndex(ix);
+    this.mesh = new THREE.Mesh(g, bilgeMat()); this.mesh.renderOrder = 1; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true;
     this.can = bake('boks', (b) => { b.add(cyl(0.033, 0.033, 0.12, 14), 'metal', '#d8dfe2', { r: [0, 0, Math.PI / 2] }); b.add(cyl(0.0338, 0.0338, 0.085, 14), 'gloss', '#2a9d5a', { r: [0, 0, Math.PI / 2] }); }); this.group.add(this.mesh, this.can);
   }
   update(b: BoatSnap, dt: number, t: number) {
-    const d = this.h.def, w = clamp(b.water, 0, 1); this.lvl = damp(this.lvl, w, 6, dt); const on = this.lvl > 0.006 && !b.capsized; this.group.visible = on; if (!on) return;
-    // Verdens opp i båtrom gir helningen på en rolig vannflate. En fjær gjør at vannet kommer litt etter og skvulper forbi.
+    const d = this.h.def, w = clamp(b.water, 0, 1); this.lvl = damp(this.lvl, w, 6, dt); const on = this.lvl > 0.006 && !b.capsized; this.group.visible = on; if (!on) return; bilgeT.value = t;
+    // Verdens opp i båtrom gir helningen på en rolig vannflate. En løs fjær gjør at vannet kommer etter, skvulper forbi og tilbake.
     this.q.set(b.q[0], b.q[1], b.q[2], b.q[3]).invert(); this.up.set(0, 1, 0).applyQuaternion(this.q); const uy = Math.max(0.3, this.up.y), tx = clamp(-this.up.x / uy, -0.9, 0.9), tz = clamp(-this.up.z / uy, -0.5, 0.5), h = Math.min(dt, 0.05);
-    this.vx += ((tx - this.sx) * 55 - this.vx * 3.2) * h; this.vz += ((tz - this.sz) * 40 - this.vz * 3) * h; this.sx += this.vx * h; this.sz += this.vz * h;
-    const y0 = d.deckY + 0.012 + (d.gunwaleY - d.deckY - 0.03) * Math.pow(this.lvl, 0.8), lo = d.deckY - 0.03, hi = d.gunwaleY - 0.012, M = this.rim.length, R = Bilge.R, k = 0.012 + Math.min(0.03, Math.abs(this.vx) * 0.02), P = this.pos.array as Float32Array, N = this.nor.array as Float32Array;
-    const Y = (x: number, z: number) => clamp(y0 + this.sx * x + this.sz * z + k * Math.sin(x * 5 + t * 3.1) * Math.sin(z * 3.7 - t * 2.3), lo, hi);
-    P[0] = 0; P[1] = Y(0, 0); P[2] = 0; const nx = -this.sx, nz = -this.sz, nl = 1 / Math.hypot(nx, 1, nz); N[0] = nx * nl; N[1] = nl; N[2] = nz * nl;
-    for (let r = 0; r < R; r++) { const s = (r + 1) / R; for (let i = 0; i < M; i++) { const o = (1 + r * M + i) * 3, p = this.rim[i]!, x = p.x * s, z = p.z * s; P[o] = x; P[o + 1] = Y(x, z); P[o + 2] = z; const a = nx - k * 5 * Math.cos(x * 5 + t * 3.1) * Math.sin(z * 3.7 - t * 2.3), c = nz - k * 3.7 * Math.sin(x * 5 + t * 3.1) * Math.cos(z * 3.7 - t * 2.3), l = 1 / Math.hypot(a, 1, c); N[o] = a * l; N[o + 1] = l; N[o + 2] = c * l; } }
-    this.pos.needsUpdate = true; this.nor.needsUpdate = true;
-    const cx = clamp(this.sx * -1.6 + Math.sin(t * 0.3) * 0.2, -0.45, 0.45) * d.beam * 0.5, cz = Math.sin(t * 0.21) * d.length * 0.1; this.can.position.set(cx, Y(cx, cz) + 0.012, cz); this.can.rotation.set(0, t * 0.4, Math.sin(t * 2) * 0.12);
+    this.vx += ((tx - this.sx) * 42 - this.vx * 1.7) * h; this.vz += ((tz - this.sz) * 26 - this.vz * 1.6) * h; this.sx = clamp(this.sx + this.vx * h, -1.1, 1.1); this.sz = clamp(this.sz + this.vz * h, -0.6, 0.6);
+    this.amp = damp(this.amp, Math.min(0.09, (Math.abs(this.vx) * d.beam + Math.abs(this.vz) * d.length * 0.5) * 0.035), 3, dt); this.ph += h * 6.5;
+    const y0 = d.deckY + 0.012 + (d.gunwaleY - d.deckY - 0.03) * Math.pow(this.lvl, 0.8), D = d.deckY, hi = d.gunwaleY - 0.012, M = this.fi.length, R = Bilge.R, k = 0.008, A = this.amp, kx = 7 / d.beam, kz = 6 / d.length, sA = Math.sin(this.ph) * A, cA = Math.cos(this.ph * 0.83) * A, P = this.pos.array as Float32Array, N = this.nor.array as Float32Array, F = this.aF.array as Float32Array, sx = this.sx, sz = this.sz;
+    const put3 = (n: number, x: number, z: number, edge: number) => {
+      const a = x * 5 + t * 3.1, c = z * 3.7 - t * 2.3, y = y0 + sx * x + sz * z + k * Math.sin(a) * Math.sin(c) + sA * Math.cos(x * kx) + cA * Math.sin(z * kz + x), o = n * 3; P[o] = x; P[o + 1] = clamp(y, D - 0.03, hi); P[o + 2] = z; F[n * 2] = edge; F[n * 2 + 1] = y - D;
+      const nx = -sx - k * 5 * Math.cos(a) * Math.sin(c) + sA * kx * Math.sin(x * kx) - cA * Math.cos(z * kz + x), nz = -sz - k * 3.7 * Math.sin(a) * Math.cos(c) - cA * kz * Math.cos(z * kz + x), l = 1 / Math.hypot(nx, 1, nz); N[o] = nx * l; N[o + 1] = l; N[o + 2] = nz * l; return P[o + 1]!;
+    };
+    put3(0, 0, 0, 1);
+    for (let i = 0; i < M; i++) { const v = this.h.at(this.fi[i]!, Math.max(D, this.ry[i]!), 0.004, this.v), len = Math.hypot(v.x, v.z); for (let r = 0; r < R; r++) { const s = (r + 1) / R, y = put3(1 + r * M + i, v.x * s, v.z * s, len * (1 - s)); if (r === R - 1) this.ry[i] = y; } }
+    this.pos.needsUpdate = true; this.nor.needsUpdate = true; this.aF.needsUpdate = true;
+    const cx = clamp(sx * -1.6 + Math.sin(t * 0.3) * 0.2, -0.45, 0.45) * d.beam * 0.5, cz = Math.sin(t * 0.21) * d.length * 0.1; this.can.position.set(cx, Math.max(D + 0.03, clamp(y0 + sx * cx + sz * cz, D, hi) + 0.012 + sA * Math.cos(cx * kx)), cz); this.can.rotation.set(0, t * 0.4, Math.sin(t * 2) * 0.12 + sx * 0.6);
   }
 }
 
@@ -136,9 +168,9 @@ export class Catch {
 export class Lamp {
   readonly light: THREE.PointLight; private bulb: THREE.MeshBasicMaterial; private h: THREE.Sprite; private c = new THREE.Color();
   constructor(parent: THREE.Object3D, p: V3, private col: string, private power: number, dist: number, r = 0.045, private flick = 0.12, hs = 1.2, bulbPos: V3 = p) {
-    this.light = new THREE.PointLight(col, 0, dist, 1.8); this.light.position.set(...p); this.bulb = new THREE.MeshBasicMaterial({ color: col }); const m = new THREE.Mesh(once('pære' + r, () => sph(r, 14, 10)), this.bulb); m.position.set(...bulbPos); this.h = halo(col, hs); this.h.position.set(...bulbPos); parent.add(this.light, m, this.h);
+    this.light = new THREE.PointLight(col, 0, dist, 1); this.light.position.set(...p); this.bulb = new THREE.MeshBasicMaterial({ color: col }); const m = new THREE.Mesh(once('pære' + r, () => sph(r, 14, 10)), this.bulb); m.position.set(...bulbPos); this.h = halo(col, hs); this.h.position.set(...bulbPos); parent.add(this.light, m, this.h);
   }
-  update(night: number, t: number) { const on = sstep(0.18, 0.55, night), f = 1 - this.flick * (0.5 + 0.5 * Math.sin(t * 13) * Math.sin(t * 7.7)); this.light.intensity = this.power * on * f; this.bulb.color.copy(this.c.set(this.col)).multiplyScalar(0.55 + on * 2.2 * f); this.h.material.opacity = on * 0.75 * f; }
+  update(night: number, t: number) { const on = sstep(0.18, 0.55, night), f = 1 - this.flick * (0.5 + 0.5 * Math.sin(t * 13) * Math.sin(t * 7.7)); this.light.intensity = this.power * on * f; this.bulb.color.copy(this.c.set(this.col)).multiplyScalar(0.55 + on * 1.1 * f); this.h.material.opacity = on * 0.42 * f; }
 }
 
 /* ------------------------------------------------------------ oppgraderinger langs ripa */
@@ -211,11 +243,11 @@ const motorBase = (lv: number) => bake('motor' + lv, (b) => {
   }
 });
 export class Outboard {
-  readonly group = new THREE.Group(); private kick = new THREE.Group(); private prop: THREE.Object3D; private bodies: THREE.Object3D[] = []; private smoke = new Puffs(16, '#8f959b', 0.55); private lv = -1; private rud = 0; private cough = 0;
+  readonly group = new THREE.Group(); private kick = new THREE.Group(); private prop: THREE.Object3D; private bodies: THREE.Object3D[] = []; private smoke = new Puffs(16, '#ffffff'); private lv = -1; private rud = 0; private cough = 0;
   constructor(private L: number) {
     this.group.position.set(0, 0, L); this.group.add(this.kick, this.smoke.mesh);
     this.kick.add(bake('motorlegg', (b) => {
-      b.add(box(0.16, 0.24, 0.11, 0.02), 'metal', '#6d787e', { p: [0, 0.4, 0.0] }); b.add(box(0.09, 0.62, 0.14, 0.03), 'paint', '#c9cfd2', { p: [0, 0.06, 0.13] }); b.add(box(0.2, 0.02, 0.26, 0.008), 'metal', '#aab4ba', { p: [0, -0.2, 0.15] }); b.add(cap(0.05, 0.16, 12), 'paint', '#c9cfd2', { p: [0, -0.34, 0.16], r: [Math.PI / 2, 0, 0] }); b.add(extrude([[0, 0], [0.12, -0.02], [0.08, -0.16], [0.02, -0.14]], 0.02), 'paint', '#c9cfd2', { p: [0, -0.36, 0.08], r: [0, -Math.PI / 2, 0] });
+      b.add(box(0.16, 0.24, 0.11, 0.02), 'metal', '#6d787e', { p: [0, 0.4, 0.0] }); b.add(box(0.09, 0.8, 0.14, 0.03), 'paint', '#c9cfd2', { p: [0, 0.0, 0.13] }); b.add(box(0.2, 0.02, 0.26, 0.008), 'metal', '#aab4ba', { p: [0, -0.2, 0.15] }); b.add(cap(0.05, 0.16, 12), 'paint', '#c9cfd2', { p: [0, -0.34, 0.16], r: [Math.PI / 2, 0, 0] }); b.add(extrude([[0, 0], [0.12, -0.02], [0.08, -0.16], [0.02, -0.14]], 0.02), 'paint', '#c9cfd2', { p: [0, -0.36, 0.08], r: [0, -Math.PI / 2, 0] });
       for (const s of [-1, 1]) b.add(cyl(0.013, 0.013, 0.12, 8), 'metal', '#dfe5e8', { p: [s * 0.09, 0.42, -0.07], r: [Math.PI / 2, 0, 0] });
       b.add(tube([[0, 0.5, -0.26], [0, 0.52, -0.4], [0, 0.6, -0.58]], 0.02, 14, 10), 'metal', '#5c666d'); b.add(cap(0.03, 0.12, 12), 'rubber', '#22252c', { p: [0, 0.632, -0.66], r: [Math.PI / 2 + 0.36, 0, 0] }); b.add(tor(0.031, 0.007, 14, 6), 'gloss', '#e4392b', { p: [0, 0.612, -0.605], r: [0.36, 0, 0] });
     }));
@@ -225,7 +257,7 @@ export class Outboard {
     if (lv !== this.lv) { this.lv = lv; const k = Math.min(2, lv); for (let i = 0; i < 3; i++) { if (this.bodies[i]) this.bodies[i]!.visible = i === k; } if (!this.bodies[k]) { const m = new THREE.Group(); m.add(motorBase(k)); if (k === 0) for (const s of [-1, 1]) m.add(put(sign(['PRUST 2'], 0.2, 0.06, { fg: '#fff3d0', wobble: 0.2 }), [s * 0.151, 0.52, -0.14], [0, s * Math.PI / 2, 0])); else for (const x of k > 1 ? [-0.33, 0.33] : [0]) m.add(put(sign(['NABOEN 300'], 0.4, 0.09, { fg: '#ff6a1c' }), [x, 0.95, 0.626], [0, 0, 0]), put(sign(['IKKE RØR.', 'MVH ODDVAR'], 0.3, 0.12, { bg: '#fff6c9', fg: '#22252c', wobble: 0.5 }), [x, 0.83, -0.204], [0, Math.PI, 0.06])); this.kick.add(m); this.bodies[k] = m; } }
     this.rud = damp(this.rud, b.rudder, 9, dt); const e = b.engine ? 1 : 0, sh = e * (0.008 + 0.006 * lv) * (0.7 + b.throttle * 0.5); this.cough = damp(this.cough, e, 4, dt);
     this.kick.rotation.set(Math.sin(t * 71) * sh * 1.4, -this.rud * 0.6 + Math.sin(t * 57) * sh, Math.sin(t * 83) * sh * 2.6); this.kick.position.y = Math.sin(t * 93) * sh * 0.4; this.prop.rotation.z += dt * e * (8 + Math.abs(b.throttle) * 34) * (b.throttle < 0 ? -1 : 1);
-    if (e && this.smoke.tick(dt, (4 + Math.abs(b.throttle) * 7) * (1 + lv * 0.6))) { const s = lv > 0 ? (Math.random() < 0.5 ? -1 : 1) : 1; this.smoke.emit(lv > 0 ? s * 0.35 : 0.2, lv > 0 ? 1.25 : 0.42, lv > 0 ? 0.35 : 0.12, (Math.random() - 0.4) * 0.3, 0.35 + Math.random() * 0.3, 0.5 + b.throttle * 1.5, 0.9 + Math.random() * 0.5, 0.055 + lv * 0.03); } this.smoke.update(dt, -0.25);
+    if (e && this.smoke.tick(dt, (3 + Math.abs(b.throttle) * 4) * (1 + lv * 0.4))) { const s = lv > 0 ? (Math.random() < 0.5 ? -1 : 1) : 1; this.smoke.emit(lv > 0 ? s * 0.35 : 0.2, lv > 0 ? 1.25 : 0.42, lv > 0 ? 0.35 : 0.12, (Math.random() - 0.4) * 0.3, 0.3 + Math.random() * 0.25, 0.7 + Math.max(0, b.throttle) * 1.6, 0.65 + Math.random() * 0.35, 0.05 + lv * 0.022); } this.smoke.update(dt, -0.25);
   }
 }
 export { lidMat };

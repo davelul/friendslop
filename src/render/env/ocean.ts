@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WAVE_COUNT } from '../../sim/waves';
 import type { WaveSampler } from './wavecpu';
 import { SKY_GLSL, type SkyUniforms } from './sky';
-import type { Textures } from './bake';
+import { rawMat, type Textures } from './bake';
 import type { Quality } from '../api';
 
 const VERT = /* glsl */`
@@ -25,6 +25,10 @@ void main(){
 }`;
 
 const FRAG = SKY_GLSL + /* glsl */`
+#define KA .92
+#define KB .20
+#define KC .030
+#define KD 1.5
 varying vec2 vRest; varying vec3 vPos;
 uniform vec4 uW[${WAVE_COUNT}]; uniform vec2 uWp[${WAVE_COUNT}];
 uniform sampler2D uRipple,uField,uIce;
@@ -48,18 +52,20 @@ void main(){
     if(i<7) Wt+=w.w*w.z*uWp[i].y;
   }
   float A=1.-jx,D=1.-jz,det=max(A*D-jj*jj,.15); g=vec2(D*g.x+jj*g.y,jj*g.x+A*g.y)/det;
+  g*=mix(1.9,1.,smoothstep(.25,1.05,uSea)); // rolig sjø får tydeligere relieff i lyset. Høyden er den samme
   vec2 gBig=g;
   // Koordinater langs (x) og på tvers (y) av bølgekammene
-  vec2 perp=vec2(-uMain.y,uMain.x); vec2 pr=vec2(dot(p,perp),dot(p,uMain));
+  vec2 perp=vec2(-uMain.y,uMain.x); vec2 pt=mix(p,vPos.xz,.72), pr=vec2(dot(pt,perp),dot(pt,uMain)); // mest den ekte plassen: hvilekoordinatene klemmes sammen på kammene og gir trefiber
   vec4 mac=texture2D(uFoamTex,pr*vec2(.0041,.0063)+uOff1.xy*.15); float macro=mac.b;
-  float gust=mix(.55,1.35,smoothstep(.3,.72,macro));
-  vec4 r1=texture2D(uRipple,pr*vec2(.058,.094)+uOff1.xy);
-  vec2 pr2=vec2(pr.x*.891-pr.y*.454,pr.x*.454+pr.y*.891); vec4 r2=texture2D(uRipple,pr2*vec2(.171,.263)+uOff2.xy);
-  vec2 dl=r1.xy*vec2(.058,.094)*.30+vec2(r2.x*.891+r2.y*.454,-r2.x*.454+r2.y*.891)*vec2(.171,.263)*.095;
+  float gust=mix(.42,1.30,smoothstep(.30,.68,macro));
+  vec4 r0=texture2D(uRipple,pr*vec2(.0145,.0175)+uOff2.yx*.4); pr+=vec2(mac.b-.5,r0.a*.16)*vec2(6.,5.); // lange, myke vridninger så krusningene aldri ligger parallelt
+  vec4 r1=texture2D(uRipple,pr*vec2(.066,.078)+uOff1.xy);
+  vec2 pr2=vec2(pr.x*.891-pr.y*.454,pr.x*.454+pr.y*.891); vec4 r2=texture2D(uRipple,pr2*vec2(.187,.223)+uOff2.xy);
+  vec2 s2=r2.xy*vec2(.187,.223); vec2 dl=r1.xy*vec2(.066,.078)*KA+vec2(s2.x*.891+s2.y*.454,-s2.x*.454+s2.y*.891)*KB;
   #if DETAIL>1
-  vec2 pr3=vec2(pr.x*.82+pr.y*.57,-pr.x*.57+pr.y*.82); vec4 r3=texture2D(uRipple,pr3*vec2(.47,.71)-uOff1.yx*1.7); dl+=vec2(r3.x*.82-r3.y*.57,r3.x*.57+r3.y*.82)*vec2(.47,.71)*.021*(1.+uRain*1.5);
+  vec2 pr3=vec2(pr.x*.82+pr.y*.57,-pr.x*.57+pr.y*.82); vec4 r3=texture2D(uRipple,pr3*vec2(.47,.71)-uOff1.yx*1.7); dl+=vec2(r3.x*.82-r3.y*.57,r3.x*.57+r3.y*.82)*.58*KC*(1.+uRain*1.5);
   #endif
-  vec4 r0=texture2D(uRipple,pr*vec2(.0125,.021)+uOff2.yx*.4); dl+=r0.xy*vec2(.0125,.021)*.75*smoothstep(6.,60.,dist);
+  dl+=r0.xy*vec2(.0145,.0175)*KD*smoothstep(4.,50.,dist);
   dl*=uRip*gust; vec2 gd=perp*dl.x+uMain*dl.y;
   // Kjølvann og ringer
   float fo=0.,ae=0.; vec2 fu=(p-uFieldC)/uFieldS+.5; vec2 fq=abs(fu-.5);
@@ -77,33 +83,33 @@ void main(){
     c+=uUnderCol*pow(max(dot(I,uKeyDir),0.),6.)*2.5; float uy=I.y*.5+.5; vec3 fc=uUnderCol*(mix(.12,1.7,uy*uy*uy)+pow(max(dot(I,uKeyDir),0.),5.)*1.1); float ud=dist*.055; c=mix(c,fc,1.-exp(-ud*(1.+ud*.35))); gl_FragColor=vec4(c,mix(1.,.72,win)); return; }
   float NV=max(dot(N,V),0.), NbV=dot(Nb,V);
   #if DETAIL>0
-  vec4 f1=texture2D(uFoamTex,pr*vec2(.128,.070)+gd*.06), f2=texture2D(uFoamTex,pr2*vec2(.33,.23)+uOff2.xy*.05);
-  vec4 fs=texture2D(uFoamTex,pr*vec2(.087,.031)+(f1.rb-.4)*.055+gd*.02); float strands=fs.a;
+  vec4 f1=texture2D(uFoamTex,pr*vec2(.108,.086)+gd*.06), f2=texture2D(uFoamTex,pr2*vec2(.33,.23)+uOff2.xy*.05);
+  vec4 fs=texture2D(uFoamTex,pr*vec2(.062,.047)+(f1.rb-.4)*.050+gd*.03); float strands=fs.a;
   #else
   vec4 f1=texture2D(uFoamTex,pr*vec2(.128,.074)), f2=f1.gbra, fs=f1; float strands=f1.a;
   #endif
   // Kroppsfarge: nesten svart petrol i dalene, turkis der bølgen blir tynn
   vec2 lh=normalize(uKeyDir.xz+1e-5), vh=normalize(-V.xz+1e-5); float toSun=sat(dot(vh,lh)*.5+.5);
   float dn=smoothstep(4.,90.,dist);
-  float hs2=hm/(uSea*.62+.02), hs3=hf/(uSea*.10+.004); float rel=hn*.58+hs2*.62*(1.-dn*.4)+hs3*.13+(r1.z-.44)*.95*(1.-dn*.6)+(r2.z-.44)*.50*(1.-dn)+(macro-.5)*uPatch*1.5+(f1.b-.5)*.5*(1.-dn*.7);
+  float hs2=hm/(uSea*.62+.02), hs3=hf/(uSea*.10+.004); float rel=hn*.95+hs2*.55*(1.-dn*.4)+hs3*.12+(r1.z-.44)*.60*(1.-dn*.6)+(r2.z-.44)*.22*(1.-dn)+(macro-.5)*uPatch*1.3+(f1.b-.5)*.25*(1.-dn*.7);
   float face=sat(NbV*1.5+dot(gBig,vh)*1.5); // flater som vender mot oss
   float dayl=.20+.80*sat(uSunI*.32);
-  vec3 body=mix(uDeepC,uWaterC,smoothstep(-.70,.85,rel)*.93+.07);
+  vec3 body=mix(uDeepC,uWaterC,smoothstep(-1.45,.45,rel)*.90+.10);
   body=mix(body,uWaterC*.75+uMid*.07*dayl,dn*.55);
-  float thin=smoothstep(-.30,1.15,rel+face*.42); thin*=sqrt(thin);
-  float ss=thin*(.40+.75*pow(toSun,2.2)*(1.2-.5*uKeyDir.y))+.05*smoothstep(.35,.9,macro)*uPatch;
+  float thin=smoothstep(-1.0,1.10,rel+face*.42); thin*=sqrt(thin);
+  float ss=thin*(.66+.70*pow(toSun,2.2)*(1.2-.5*uKeyDir.y))+.05*smoothstep(.35,.9,macro)*uPatch;
   // Lyset lekker gjennom de tynne ryggene på krusningene også
-  float vein=smoothstep(.45,1.05,r1.z*.75+r2.z*.45); ss*=.62+.85*vein; ss/=1.+.55*ss; ss*=mix(1.,.62,smoothstep(60.,420.,dist));
+  float vein=smoothstep(.45,1.05,r1.z*.75+r2.z*.45); ss*=.74+.55*vein; ss/=1.+.95*ss; ss*=mix(1.,.45,smoothstep(40.,300.,dist));
   float crestL=smoothstep(.62,1.25,rel+(r2.z-.5)*.5)*pow(toSun,3.)*(1.-.5*uStorm);
-  body+=uShalC*(ss+crestL*.30)*dayl; float nlr=dot(N,uKeyDir)-uKeyDir.y; body*=exp(((r1.z-.44)*1.5+(r2.z-.44)*1.1+(f1.b-.5)*1.1)*(1.-dn*.6)); body*=clamp(1.+nlr*mix(2.6,.9,dn)+(max(dot(N,V),0.)-NbV)*mix(1.5,.3,dn),.35,2.1); body=mix(body,uShalC*.55*dayl,sat(ae)*.5);
+  body+=uShalC*(ss+crestL*.30)*dayl; float nlr=dot(N,uKeyDir)-uKeyDir.y; body*=exp(((r1.z-.44)*1.1+(r2.z-.44)*.6+(f1.b-.5)*.5)*(1.-dn*.6)); body*=clamp(1.+nlr*mix(2.6,.9,dn)+(max(dot(N,V),0.)-NbV)*mix(1.5,.3,dn),.55,2.1); body=mix(body,uShalC*.55*dayl,sat(ae)*.5); body=mix(body,vec3(.72,1.04,1.)*dot(body,vec3(.2,.5,.3)),.30*thin);
   // Speiling
   float nd=dot(normalize(mix(Nb,N,mix(1.,.6,dn))),V); nd=.5*(nd+sqrt(nd*nd+.012));
-  float F=.02+.98*pow(1.-min(nd,1.),5.); F=.60*(1.-exp(-F*1.75))*mix(1.,.72,sat(lost*1.6));
-  vec3 R=reflect(-V,normalize(mix(Nb,N,.62))); R.y=.5*(R.y+sqrt(R.y*R.y+.02))+.02; R=normalize(R); vec3 refl=skyBase(R);
+  float F=.02+.98*pow(1.-min(nd,1.),5.); F=mix(.40,.56,dn)*(1.-exp(-F*1.9))*mix(1.,.72,sat(lost*1.6));
+  vec3 R=reflect(-V,normalize(mix(Nb,N,.5))); R.y=.5*(R.y+sqrt(R.y*R.y+.02))+mix(.13,.03,dn); R=normalize(R); vec3 refl=skyBase(R);
   #if DETAIL>0
   vec4 ct=textureLod(uCloudTex,cloudUv(R),uCloudLod); refl=mix(refl,cloudShade(ct,R,refl),ct.a*.55);
   #endif
-  refl*=vec3(.66,.98,.95)*(1.-.45*uStorm*(1.-uNight*.5));
+  refl*=vec3(.52,.96,1.02)*(1.-.45*uStorm*(1.-uNight*.5));
   // Den tegnede båtskyggen/kontaktmørket
   vec2 bd=vPos.xz-uBoat.xy; vec2 bl=vec2(bd.x*uBoat.z-bd.y*uBoat.w,bd.x*uBoat.w+bd.y*uBoat.z); float occ=0.;
   if(uHull.z>.5&&dot(bd,bd)<200.){ vec2 sh=bd-(-uKeyDir.xz/max(uKeyDir.y,.25))*.55; vec2 sl=vec2(sh.x*uBoat.z-sh.y*uBoat.w,sh.x*uBoat.w+sh.y*uBoat.z);
@@ -115,7 +121,7 @@ void main(){
   float path=pow(max(dot(normalize(mix(Nb,N,.65)),Hv),0.),140.); vec3 gold=mix(uSunCol,uSunCol*vec3(1.08,.84,.42),sat(uWarm*.8)*smoothstep(.12,.4,uSunCol.b));
   float kI=uSunI*(1.-occ);
   c+=mix(uSunCol,vec3(1.),.35)*path*kI*.012*(1.-.6*uStorm);
-  float lod=log2(1.+dist*.105+fp*4.); float l0=floor(lod), lf=smoothstep(.15,.85,lod-l0); float s0=exp2(-l0);
+  float lod=log2(.045+dist*.105+fp*4.); float l0=floor(lod), lf=smoothstep(.15,.85,lod-l0); float s0=exp2(-l0);
   float dens=pow(nh,40.)*.10+pow(nh,5.)*.30+pow(toSun,3.)*.10; float th=1.13-dens*(1.-.35*uStorm)*mix(.7,1.2,sat(gust-.4)); vec2 gq=pr*vec2(1.,1.25)+gBig*1.2; float aa=sat(fp*.8)*.10;
   float fl=flakes(gq*s0*3.0,th+lf*.55,aa);
   #if DETAIL>0
@@ -128,22 +134,22 @@ void main(){
     c+=vec3(1.,.56,.18)*at*(pow(n1,90.)*.8+.045*max(dot(N,ll),0.)); float th2=1.34-pow(max(dot(normalize(mix(Nb,N,.4)),lh2),0.),22.)*.5; c+=vec3(1.,.66,.26)*at*flakes(gq*2.3,th2,aa)*2.6; }
   // Slør av gammelt skum: lyse, lange trevler nedover flatene
   float veil=smoothstep(.45,1.02,strands*.55+f1.b*.38+r1.z*.22+(macro-.5)*.6)*smoothstep(-.55,.55,rel+toSun*.2)*(1.-smoothstep(60.,260.,dist)*.6);
-  vec3 vLit=uFoamC*(uAmb*.6+uSunCol*uSunI*.10)*.7+uShalC*.30*dayl; c=mix(c,mix(c*1.2,vLit,.55),veil*.50*min(1.,uFoamK));
+  vec3 vLit=uFoamC*uAmb*.42+uShalC*(.62*dayl); c=mix(c,mix(c*1.15,vLit,.62),veil*.46*min(1.,uFoamK));
   // Skum: tett på kammen, blonder nedover ryggen, tråder igjen til slutt
-  float inv=1./Wt; float hs=smoothstep(.12,1.05,uSea);
-  float c0=C*inv, c1=(C*.825-S*.565)*inv, c2=(C*.454-S*.891)*inv, c3=(C*-.029-S*.9996)*inv; float th0=mix(.56,.24,hs)-(macro-.5)*.42;
+  float inv=1./Wt; float hs=smoothstep(.05,.85,uSea);
+  float c0=C*inv, c1=(C*.825-S*.565)*inv, c2=(C*.454-S*.891)*inv, c3=(C*-.029-S*.9996)*inv; float th0=mix(.42,.22,hs)-(macro-.5)*.46;
   float k0=smoothstep(th0,th0+.26,c0), k1=smoothstep(th0-.02,th0+.30,c1), k2=smoothstep(th0-.02,th0+.32,c2), k3=smoothstep(th0,th0+.34,c3);
   float cov=max(max(k0*.82,k1*.74),max(k2*.64,k3*.50))*uFoamK*mix(.62,1.,hs);
-  cov=max(cov,(.20+.36*smoothstep(.46,.68,macro+(mac.r-.3)*.12))*uFoamK*mix(.62,1.,hs)); // gamle skumflak som driver
+  cov=max(cov,(.32+.38*smoothstep(.40,.62,macro+(mac.r-.3)*.12))*uFoamK*mix(.62,1.,hs)); // gamle skumflak som driver
   cov=min(cov,.86); cov=max(cov,sat(fo*.85)*.84);
   float far=smoothstep(25.,150.,dist);
   float net=f1.r*.62+f2.r*.26+f2.g*.12+strands*.22; net*=mix(.78,1.16,r1.z); net=mix(net,.34+f1.b*.36,far*.6);
   float t0=1.-cov; float hard=smoothstep(t0,t0+mix(.20,.36,far)+.05*sat(fp*3.),net)*smoothstep(.02,.12,cov);
-  float milk=smoothstep(.05,.95,cov)*smoothstep(.32,.78,f1.b*.62+strands*.42+cov*.22); // luft under flata
+  float milk=smoothstep(.34,.86,cov)*smoothstep(.34,.78,f1.b*.62+strands*.42+cov*.30); // luft under flata
   vec3 Lk=uKeyDir; float nl=sat(dot(normalize(vec3(-g.x*1.5-(f1.r-.4)*.22,1.,-g.y*1.5-(f2.r-.4)*.16)),Lk)*.8+.22);
-  vec3 fLit=uFoamC*(mix(uAmb,vec3(dot(uAmb,vec3(.33))),.45+.25*uNight)*mix(.86,1.15,uNight)+uSunCol*uSunI*.225*nl*(1.-occ*.6)); float thk=smoothstep(t0,t0+.75,net);
+  vec3 fLit=uFoamC*(mix(uAmb,vec3(dot(uAmb,vec3(.33))),.45+.25*uNight)*mix(.86,1.15,uNight)+mix(uSunCol,vec3(dot(uSunCol,vec3(.34)))*vec3(1.02,1.,.93),.62*(1.-sat(uWarm*.55)))*uSunI*.225*nl*(1.-occ*.6)); float thk=smoothstep(t0,t0+.75,net);
   vec3 fThin=mix(fLit,uShalC*.5*dayl+fLit*.32,.55); vec3 fCol=mix(fThin,fLit,smoothstep(.05,.55,thk));
-  c=mix(c,mix(body*1.2+uShalC*.26*dayl,fLit,.36),sat(milk*.62)); c=mix(c,fCol,hard*mix(.94,.72,far));
+  c=mix(c,mix(body*.8+uShalC*.62*dayl,fLit,.42),sat(milk*.80)); c=mix(c,fCol,hard*mix(.94,.72,far));
   #ifdef ICE
   // Grøtis: små flak som gynger med
   { vec2 iu=p*.074; vec4 ic=texture2D(uIce,iu); float zone=.82*smoothstep(.535,.66,texture2D(uFoamTex,p*.0061+.21).b+(ic.g-.5)*.22)*uIceK*(1.-sat(fo*1.5+ae)); 
@@ -162,10 +168,12 @@ const CFG: Record<Quality, { n: number; s: number; levels: number; nw: number; d
   lav: { n: 64, s: 0.42, levels: 9, nw: 8, detail: 0 }, middels: { n: 96, s: 0.3, levels: 9, nw: 10, detail: 1 }, hoy: { n: 160, s: 0.2, levels: 9, nw: 10, detail: 2 },
 };
 
+type Variant = { m: THREE.ShaderMaterial; lv: THREE.Vector3; mo: { value: number } }[];
+
 export class Ocean {
   group = new THREE.Group(); u: Record<string, THREE.IUniform>;
   private levels: { mesh: THREE.Mesh; s: number; cx: number; cz: number; lv: THREE.Vector3; m: { value: number } }[] = []; private geos: THREE.BufferGeometry[] = []; private n = 96;
-  private mats: THREE.ShaderMaterial[] = [];
+  private sets = new Map<string, Variant>();
   constructor(su: SkyUniforms, tex: Textures) {
     const v2 = () => ({ value: new THREE.Vector2() }), v3 = () => ({ value: new THREE.Vector3() }), v4 = () => ({ value: new THREE.Vector4() }), col = () => ({ value: new THREE.Color() }), f = (v = 0) => ({ value: v });
     this.u = {
@@ -178,7 +186,7 @@ export class Ocean {
   }
   build(q: Quality, ice: boolean) {
     const c = CFG[q]; this.n = c.n;
-    for (const g of this.geos) g.dispose(); for (const m of this.mats) m.dispose(); this.geos = []; this.mats = []; this.group.clear(); this.levels = [];
+    for (const g of this.geos) g.dispose(); this.geos = []; this.group.clear(); this.levels = [];
     const N = c.n, V = N + 1, pos = new Uint8Array(V * V * 2); for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { pos[(j * V + i) * 2] = i; pos[(j * V + i) * 2 + 1] = j; }
     const attr = new THREE.BufferAttribute(pos, 2);
     const make = (hole: [number, number] | null) => {
@@ -191,13 +199,19 @@ export class Ocean {
     };
     make(null); for (let k = 0; k < 4; k++) make([k & 1, k >> 1]);
     this.u.uFar!.value = 12 * N / 96;
-    const defines = { NW: c.nw, DETAIL: c.detail, ...(ice ? { ICE: 1 } : {}) };
+    const set = this.variant(q, ice);
     for (let l = 0; l < c.levels; l++) {
       // Egne uniforms per nivå, resten deles ved referanse
-      const lv = new THREE.Vector3(), mo = { value: 1 }, m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...this.u, uLevel: { value: lv }, uMorphEnd: mo }, defines, transparent: true, depthWrite: true, side: THREE.DoubleSide }); this.mats.push(m);
+      const { m, lv, mo } = set[l]!;
       const mesh = new THREE.Mesh(this.geos[l ? 1 : 0]!, m); mesh.frustumCulled = false; mesh.renderOrder = 3 + l * 0.001; mesh.matrixAutoUpdate = false; this.group.add(mesh);
       this.levels.push({ mesh, s: c.s * 2 ** l, cx: 0, cz: 0, lv, m: mo });
     }
+  }
+  /** Materialene for én kvalitet, med eller uten is. Lages én gang og beholdes, så bytte underveis ikke må bygge shadere. */
+  variant(q: Quality, ice: boolean): Variant {
+    const key = q + ice, have = this.sets.get(key); if (have) return have; const c = CFG[q], defines = { NW: c.nw, DETAIL: c.detail, ...(ice ? { ICE: 1 } : {}) };
+    const set = Array.from({ length: c.levels }, () => { const lv = new THREE.Vector3(), mo = { value: 1 }; return { lv, mo, m: rawMat({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...this.u, uLevel: { value: lv }, uMorphEnd: mo }, defines, transparent: true, depthWrite: true, side: THREE.DoubleSide }) }; });
+    this.sets.set(key, set); return set;
   }
   /** Flytter nettene i hele ruter rundt kameraet. */
   follow(x: number, z: number) {

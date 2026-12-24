@@ -46,7 +46,7 @@ export interface FishModel { group: THREE.Group; update(o: { alive: boolean; stu
 export interface HandsModel {   // førstepersons-hender, egen scene
   scene: THREE.Scene; camera: THREE.PerspectiveCamera; rodTip: THREE.Object3D;
   setLook(color: number): void;
-  update(o: { tool: Tool; carry: boolean; swing: number; charge: number; tension: number; reeling: boolean; helm: boolean; speed: number; night: number; hidden: boolean }, dt: number, t: number): void;
+  update(o: { tool: Tool; carry: boolean; swing: number; charge: number; tension: number; reeling: boolean; helm: boolean; boat?: BoatKind; speed: number; night: number; hidden: boolean }, dt: number, t: number): void;
 }
 export interface Models {
   makeBoat(kind: BoatKind): BoatModel;

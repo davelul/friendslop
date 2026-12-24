@@ -168,7 +168,7 @@ class Rig implements PlayerModel {
   protected root = new THREE.Group(); protected torso = new THREE.Group(); protected head = new THREE.Group(); protected eyes: Eyes; protected tag = new NameTag();
   protected coat: THREE.Object3D; protected headMesh?: THREE.Object3D; private face?: THREE.Object3D; private hat?: THREE.Object3D; protected mouth = new THREE.Group(); private lip: THREE.Object3D;
   protected legs: THREE.Group[] = []; protected up: THREE.Group[] = []; protected fo: THREE.Group[] = []; protected mitts: THREE.Group[] = [];
-  private tools: Record<Tool, THREE.Object3D>; protected toolG = new THREE.Group(); private bump: THREE.Object3D; private drips = new Puffs(14, '#bfe6f2', 1);
+  private tools: Record<Tool, THREE.Object3D>; protected toolG = new THREE.Group(); private bump: THREE.Object3D; private drips = new Puffs(14, '#bfe6f2');
   private ph = Math.random() * 6; private fall = 0; private fallV = 0; private side = 1; private swing = -1; private swT = 9; private wet = 0; private look = ''; protected mouthOpen = 0.35; private stagger = 0; private lastYaw = 0; private turn = 0; private isDown = false;
   protected pr = new THREE.Vector3(0.2, 0.3, -0.3); protected pl = new THREE.Vector3(-0.3, 0.2, -0.1); private pe = new THREE.Vector3();
   protected reveal = 0; protected color: string = PLAYER_COLORS[0]; protected ci = 0; protected name = '';

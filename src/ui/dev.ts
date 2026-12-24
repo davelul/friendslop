@@ -47,7 +47,7 @@ if (s === 'kamp') d.line = line({ tension: .42 });
 if (s === 'surge') d.line = line({ tension: .86, surge: true });
 if (s === 'klepp') { d.line = line({ tension: .6, big: true, dist: 3, land: .45 }); }
 if (s === 'fangst') { ev(grab((q.get('f') as FishId) ?? 'uer', (q.get('m') as Mutation) ?? null, 5.2, 218), 100); d.carryText = 'Uer, 5,2 kg'; d.carryKr = 218; }
-if (s === 'natt') { g.phase = 'natt'; g.phaseEnd = 100; d.draug = { p: [0, 0, 0], frame: 'b', yaw: 0, copy: 1, reveal: .4, hp: 1, grab: false }; ev({ k: 'phase', phase: 'natt' }, 50); ev({ k: 'draug', what: 'kommer' }, 100); ev({ k: 'kr', n: 40, text: 'Fagforening' }, 700); }
+if (s === 'natt') { g.phase = 'natt'; g.phaseEnd = 100; d.draug = { p: [0, 0, 0], frame: 'b', yaw: 0, copy: 1, reveal: .4, hp: 1, grab: false, victim: -1, free: 0 }; ev({ k: 'phase', phase: 'natt' }, 50); ev({ k: 'draug', what: 'kommer' }, 100); ev({ k: 'kr', n: 40, text: 'Fagforening' }, 700); }
 if (s === 'kveld') { g.phase = 'kveld'; g.phaseEnd = 23; ev({ k: 'phase', phase: 'kveld' }, 50); }
 if (s === 'maake') { d.pl = snapP(0, { mode: 'maake', hp: 0 }); d.prompt = [{ key: 'Klikk', text: 'Skrik' }, { key: 'E', text: 'Stjel fisk' }]; }
 if (s === 'kantret') { Object.assign(snap.boat, { capsized: true, right: .35, heel: 2.8, water: .8, hull: .3 }); d.pl = snapP(0, { mode: 'uti', air: .25, hp: 28 }); d.prompt = [{ key: 'E', text: 'Vend båten' }]; }
@@ -79,7 +79,7 @@ async function lydtest(): Promise<Maal[]> {
   };
   await scene('stille dag', 8, (o) => { o.s.storm = 0; o.s.sea = .35; }); await scene('dag med motor', 8, (o) => { o.s.storm = 0; o.s.sea = .5; o.s.boat.engine = true; o.s.boat.throttle = 1; });
   await scene('kamp mot ryk', 6, (o, t) => { o.s.storm = 0; o.reeling = true; o.line = line({ tension: t / 6 }); }); await scene('meny', 16, (o) => { o.menu = true; o.s.storm = 0; }); await scene('havn', 16, (o) => { o.g.phase = 'havn'; o.s.storm = 0; });
-  await scene('natt draug', 12, (o) => { o.g.phase = 'natt'; o.s.storm = .4; o.s.dr = { p: [1, 0, 2], frame: 'b', yaw: 0, copy: 1, reveal: 0, hp: 1, grab: false }; }); await scene('under vann', 6, (o) => { o.underwater = true; o.s.pl[0]!.mode = 'uti'; o.s.pl[0]!.air = .1; });
+  await scene('natt draug', 12, (o) => { o.g.phase = 'natt'; o.s.storm = .4; o.s.dr = { p: [1, 0, 2], frame: 'b', yaw: 0, copy: 1, reveal: 0, hp: 1, grab: false, victim: -1, free: 0 }; }); await scene('under vann', 6, (o) => { o.underwater = true; o.s.pl[0]!.mode = 'uti'; o.s.pl[0]!.air = .1; });
   await scene('alt på en gang', 10, (o, t, a) => { o.g.phase = 'natt'; o.s.storm = 1; o.s.sea = 1; o.s.boat.engine = true; o.s.boat.throttle = 1; o.s.boat.water = .8; o.line = line({ tension: .9 }); o.reeling = true; const p: [number, number, number] = [1, 0, -1]; if (Math.floor(t * 60) % 6 === 0) for (const e of [{ k: 'boom', p }, { k: 'thunder' }, { k: 'capsize' }, { k: 'honk', pid: 1, p }, { k: 'honk', pid: 2, p }, { k: 'hit', p, by: 0, what: 'spiller' }, { k: 'splash', p, big: 8 }, grab('hakjerring', 'gyllen', 200, 4000)] as GameEvent[]) a.event(e, 0, o.ear, 0); });
   return out;
 }

@@ -98,6 +98,7 @@ export class Boat {
     for (const pl of pulls) { f = add(f, pl.f); tq = add(tq, cross(pl.at, qinvrot(this.q, pl.f))); }
     tq[0] -= this.w[0] * I[0] * 1.1; tq[2] -= this.w[2] * I[2] * 1.3;
 
+    if (this.steady > 0 && !this.capsized) { this.steady -= dt; tq[2] -= (qrot(this.q, [1, 0, 0])[1] * 7 + this.w[2] * 3) * I[2] * Math.min(1, this.steady / 2); } // rolig mens folk klatrer om bord igjen
     if (this.capsized) {
       // Hviler med kjølen i været til noen drar den rundt
       const r = qrot(this.q, [1, 0, 0]), tilt = Math.atan2(r[1], -up[1]);
@@ -129,10 +130,11 @@ export class Boat {
       this.righting = Math.max(0, this.righting - dt);
       this.q = qnlerp(this.q, qyaw(this.heading), 1 - Math.exp(-4 * dt)); this.w = [0, 0, 0];
       this.p[1] = damp(this.p[1], waterHeight(waves, this.p[0], this.p[2], t, sea) + 0.2, 4, dt); this.v[1] = 0;
-      if (this.righting === 0) { this.capsized = false; this.overT = 0; this.waterKg = d.capacity * 0.2; }
+      if (this.righting === 0) { this.capsized = false; this.overT = 0; this.waterKg = d.capacity * 0.14; this.steady = 9; }
     }
   }
-  capsize() { this.capsized = true; this.engine = false; this.throttle = 0; this.waterKg = 0; }
+  steady = 0;
+  capsize() { this.capsized = true; this.steady = 0; this.engine = false; this.throttle = 0; this.waterKg = 0; }
   right() { if (this.capsized && this.righting <= 0) this.righting = 1.5; }
   /** Full kvaternion for et objekt med yaw om bord. */
   orient(yaw: number): Quat { return qmul(this.q, qyaw(yaw)); }
