@@ -48,6 +48,8 @@ export function loadTextures() {
     }); await wait();
     // gaffateip
     await tex('--t-teip', 128, (i, x, y, d) => { const w = ((x >> 1) + (y >> 1)) % 2 ? 1 : -1, n = (fib[(y * 2) * 256 + x * 2]! - .5) * 90; set(d, i, w > 0 ? 255 : 0, w > 0 ? 255 : 0, w > 0 ? 255 : 0, 16 + Math.max(0, n * w)); });
+    // skråstriper til målerne. Som bilde, ikke som CSS-gradient: den hakker første gang den tegnes
+    await tex('--t-strek', 64, (i, x, y, d) => { const k = Math.min(1, Math.max(0, Math.abs((x + y) % 64 - 32) - 15.5)); set(d, i, 255, 255, 255, 130 * k); });
     // stempelfarge som ikke dekker helt (maske)
     await tex('--t-stempel', 512, (i, _x, _y, d) => { const k = fine[i]! * .55 + blot[i]! * .45; set(d, i, 0, 0, 0, k > .6 ? 30 : k > .54 ? 170 : 245); });
   })();

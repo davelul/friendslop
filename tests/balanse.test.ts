@@ -18,11 +18,3 @@ it('kampen lønner den som følger med', () => {
   for (const r of rows) console.log(r.id.padEnd(11), 'følger .3s', r.a3.p, r.a3.t.toFixed(1) + 's', '| .5s', r.a5.p, '| holder bare inne', r.blind.p);
   const by = Object.fromEntries(rows.map((r) => [r.id, r])); expect(by.torsk!.a3.p).toBeGreaterThan(0.85); expect(by.torsk!.blind.p).toBeLessThan(0.9); expect(by.kveite!.a3.p).toBeGreaterThan(0.6); expect(by.hakjerring!.a3.p).toBeGreaterThan(0.4);
 }, 60000);
-it('hvor ofte jolla velter', () => {
-  for (const [region, phase] of [[0, 'dag'], [1, 'dag'], [2, 'dag'], [2, 'natt']] as const) for (const n of [1, 2, 4]) {
-    let cap = 0, water = 0; const M = 8; for (let s = 0; s < M; s++) {
-      const w = new World(s * 7 + 3, n === 1), bots = Array.from({ length: n }, (_, i) => new Bot(w, i)); w.startRun(); w.region = region; if (phase === 'natt') { w.phase = 'natt'; w.phaseEnd = w.t + 200; } w.boat.p = [0, 0, -120]; w.departed = true; w.spots[0]!.p = [0, 0, -120]; w.sea = 0.8;
-      let c = 0, mx = 0; for (let k = 0; k < 9; k++) { simulate(w, bots, 10, () => false, (e) => { if (e.k === 'capsize') c++; }); mx = Math.max(mx, w.boat.fill); } if (c) cap++; water += mx;
-    } console.log(`farvann ${region} ${phase} n=${n}: veltet ${cap}/${M} på 90 s, mest vann snitt ${(water / M * 100).toFixed(0)} %`);
-  }
-}, 90000);
